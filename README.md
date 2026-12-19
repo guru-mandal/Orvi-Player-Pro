@@ -5,19 +5,22 @@
 
 **Orvi Player Pro is a modern Android media player built on `libmpv`, designed to combine powerful playback capabilities with a clean, easy-to-use Material 3 interface.**
 
-- Simpler and easier-to-use UI
-- Material 3 Expressive design
-- Advanced configuration and scripting support
-- Enhanced playback features (frame navigation, speed presets, sleep timer)
-- Picture-in-Picture (PiP) and background playback
-- Hardware and software decoding with high-quality rendering
-- Network streaming (HTTP, HLS, DASH, RTSP)
-- SMB, FTP, and WebDAV support
-- Media picker with tree and folder view modes
-- External subtitle and audio track support
-- Zoom gestures and customizable touch controls
-- Search functionality and custom playlist management
-- Free, open source, and ad-free
+## Features
+
+- **Material 3 Expressive UI** with clean dark mode and floating bottom navigation
+- **Audio Equalizer & Bass Boost Presets** (`Flat`, `Bass Boost`, `Vocal Boost`, `Cinema`, `Music`, `Treble Boost`) powered by `mpv` `lavfi` filters
+- **Seekbar Thumbnail Preview** while scrubbing local videos
+- **Quick Skip Intro** customizable skip chips (`-Xs`, `+30s`, `+60s`, `+Xs`)
+- **Smart Up Next Countdown** overlay before the end of a video with **Play Now** / **Cancel**
+- **Private Vault (PIN Lock)** to protect hidden folders with salted SHA-256 verification
+- **Full Backup & Restore** (settings, network shares, playlists, and watch history via XML)
+- **Instant Library Sync** so newly downloaded videos appear without restarting the app
+- **Dual Subtitles** with live delay adjustment and styling options
+- **A–B Loop**, **Frame Navigation**, **Frame Snapshot**, **Mirror/Flip**, and **Anime4K Shaders**
+- **Picture-in-Picture (PiP)** and background playback
+- **Network Streaming** (HTTP, HLS, DASH, RTSP) plus **SMB, FTP, and WebDAV**
+- **Video Color Controls & Presets** (brightness, contrast, saturation, gamma, hue, sharpness)
+- **Free, open source, and ad-free**
 
 Please report any bugs or issues in the [Issues](https://github.com/guru-mandal/Orvi-Player-Pro/issues) section.
 
@@ -25,26 +28,20 @@ Please report any bugs or issues in the [Issues](https://github.com/guru-mandal/
 
 ## Installation
 
-Download APKs from the [Orvi Player Pro releases page](https://github.com/guru-mandal/Orvi-Player-Pro/releases).
+Download signed APKs from the [Orvi Player Pro releases page](https://github.com/guru-mandal/Orvi-Player-Pro/releases).
 
 ---
 
 ## Showcase
 
 <div class="image-row" align="center">
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/player.png" width="98%" />
-</div>
-
-<div class="image-row" align="center" justify-content="space-between">
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/folderscreen.png" width="23.5%"/>
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/videoscreen.png" width="23.5%"/>
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/about.png" width="23.5%"/>
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/pip.png" width="23.5%"/>
+  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/player.png" width="98%" alt="Orvi Player Pro Video Player" />
 </div>
 
 <div class="image-row" align="center">
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/framenavigation.png" width="48.5%" />
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/chapters.png" width="48.5%" />
+  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/folderscreen.png" width="31%" alt="Orvi Player Pro Folders" />
+  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/videoscreen.png" width="31%" alt="Orvi Player Pro Video List" />
+  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/about.png" width="31%" alt="Orvi Player Pro About" />
 </div>
 
 ---
@@ -54,7 +51,7 @@ Download APKs from the [Orvi Player Pro releases page](https://github.com/guru-m
 ### Prerequisites
 
 - JDK 17
-- Android SDK (API 36, build tools 34.0.0+)
+- Android SDK (API 36.1, build tools 34.0.0+)
 - Git (for version information in builds)
 
 ### APK Variants
@@ -75,7 +72,7 @@ To enable automatic signing for release builds in GitHub Actions, configure thes
 
 | Secret Name | Description |
 | --- | --- |
-| `SIGNING_KEYSTORE` | Base64-encoded keystore file (`.jks` or `.keystore`) |
+| `SIGNING_KEYSTORE` | Base64-encoded keystore file (`.jks` or `.p12`) |
 | `SIGNING_KEY_ALIAS` | Alias name used when creating the keystore |
 | `SIGNING_STORE_PASSWORD` | Password for the keystore file |
 | `KEY_PASSWORD` | Password for the key |
@@ -86,10 +83,10 @@ To enable automatic signing for release builds in GitHub Actions, configure thes
 2. Commit the changes
 3. Create and push a tag:
    ```bash
-   git tag -a v1.0.0 -m "Release version 1.0.0"
-   git push origin v1.0.0
+   git tag -a v1.3.0 -m "Release version 1.3.0"
+   git push origin v1.3.0
    ```
-4. GitHub Actions will build, sign, and publish the release APKs.
+4. GitHub Actions will build, sign, verify, and publish the release APKs.
 
 ---
 

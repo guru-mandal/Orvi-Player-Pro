@@ -6,33 +6,23 @@ import Image from "next/image";
 const screenshots = [
   {
     id: 1,
-    title: "File Explorer",
-    image: "/IMG-20251120-WA0004.jpg",
+    title: "Folders",
+    image: "/folderscreen.png",
   },
   {
     id: 2,
-    title: "Video Player",
-    image: "/IMG-20251120-WA0002.jpg",
+    title: "Video List",
+    image: "/videoscreen.png",
   },
   {
     id: 3,
-    title: "Settings",
-    image: "/IMG-20251120-WA0003.jpg",
+    title: "About",
+    image: "/about.png",
   },
   {
     id: 4,
-    title: "Playback",
-    image: "/IMG-20251120-WA0005.jpg",
-  },
-  {
-    id: 5,
-    title: "Picture-in-Picture",
-    image: "/IMG-20251120-WA0006.jpg",
-  },
-  {
-    id: 6,
-    title: "Media Controls",
-    image: "/IMG-20251120-WA0008.jpg",
+    title: "Video Player",
+    image: "/player.png",
   },
 ];
 
