@@ -19,7 +19,7 @@ class AudioPreferences(
   val eqPreampDb = preferenceStore.getFloat("audio_eq_preamp_db", 0f)
   val eqBands = preferenceStore.getString("audio_eq_bands", "0,0,0,0,0,0,0,0,0,0")
 
-  // OrviTune Slowed + Reverb FX (mirrors OrviTube-Pro MeeTuneSlowed)
+  // Slowed + Reverb audio effects
   val slowedEnabled = preferenceStore.getBoolean("audio_slowed_enabled", false)
   val slowedSpeed = preferenceStore.getFloat("audio_slowed_speed", 0.85f)
   val slowedReverb = preferenceStore.getFloat("audio_slowed_reverb", 0.4f)

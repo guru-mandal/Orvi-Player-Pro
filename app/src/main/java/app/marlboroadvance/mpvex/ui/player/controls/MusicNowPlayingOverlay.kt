@@ -517,7 +517,7 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  // OrviTune Menu Sheet (NO Download, NO Remove from cache — includes 10-Band EQ + Slowed + Reverb!)
+  // Music player menu sheet (10-Band EQ + Slowed + Reverb)
   if (showMenuSheet) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -532,7 +532,7 @@ fun MusicNowPlayingOverlay(
           .navigationBarsPadding()
           .padding(horizontal = 12.dp, vertical = 6.dp),
       ) {
-        OrviTuneMenuItem(
+        MusicMenuItem(
           icon = Icons.Filled.GraphicEq,
           title = "10-Band Equalizer",
           subtitle = "Presets, preamp & custom bands",
@@ -541,7 +541,7 @@ fun MusicNowPlayingOverlay(
             onOpenAudioSheet()
           },
         )
-        OrviTuneMenuItem(
+        MusicMenuItem(
           icon = Icons.Filled.Tune,
           title = "Slowed + reverb",
           subtitle = slowedLabel,
@@ -554,7 +554,7 @@ fun MusicNowPlayingOverlay(
           color = MusicSurfaceBorder,
           modifier = Modifier.padding(vertical = 4.dp, horizontal = 12.dp),
         )
-        OrviTuneMenuItem(
+        MusicMenuItem(
           icon = Icons.Filled.Shuffle,
           title = "Shuffle",
           subtitle = if (shuffleEnabled) "On" else "Off",
@@ -563,7 +563,7 @@ fun MusicNowPlayingOverlay(
             showMenuSheet = false
           },
         )
-        OrviTuneMenuItem(
+        MusicMenuItem(
           icon = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
           title = "Repeat mode",
           subtitle = when (repeatMode) {
@@ -576,7 +576,7 @@ fun MusicNowPlayingOverlay(
             showMenuSheet = false
           },
         )
-        OrviTuneMenuItem(
+        MusicMenuItem(
           icon = Icons.Filled.Headset,
           title = "Play in background",
           onClick = {
@@ -584,7 +584,7 @@ fun MusicNowPlayingOverlay(
             activity?.triggerBackgroundPlayback()
           },
         )
-        OrviTuneMenuItem(
+        MusicMenuItem(
           icon = Icons.Outlined.Timer,
           title = "Sleep timer",
           subtitle = "Presets or stop at end of track",
@@ -593,7 +593,7 @@ fun MusicNowPlayingOverlay(
             onOpenMoreSheet()
           },
         )
-        OrviTuneMenuItem(
+        MusicMenuItem(
           icon = Icons.Outlined.Info,
           title = "Song info",
           subtitle = formatBadge?.fullDetails,
@@ -607,7 +607,7 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  // Slowed + Reverb Dialog (OrviTune presets & live sliders)
+  // Slowed + Reverb Dialog (presets & live sliders)
   if (showSlowedDialog) {
     var enabled by remember { mutableStateOf(slowedEnabled) }
     var speed by remember { mutableFloatStateOf(slowedSpeed) }
@@ -728,7 +728,7 @@ fun MusicNowPlayingOverlay(
   }
 }
 
-/** OrviTune-inspired quality pill, using real MPV parameters instead of Media3 Format. */
+/** Live audio quality pill using MPV stream parameters. */
 @Composable
 private fun MusicQualityBadge(
   format: AudioFormatBadge?,
@@ -861,7 +861,7 @@ private fun SlowedSlider(label: String, valueLabel: String, value: Float, range:
 }
 
 @Composable
-private fun OrviTuneMenuItem(
+private fun MusicMenuItem(
   icon: ImageVector,
   title: String,
   onClick: () -> Unit,
@@ -899,7 +899,7 @@ private fun OrviTuneMenuItem(
   }
 }
 
-/** Map MPV codec names to the same user-facing fields shown in OrviTune. */
+/** Map MPV codec names to user-facing audio format fields. */
 private fun readAudioFormatBadge(): AudioFormatBadge? = try {
   val raw = MPVLib.getPropertyString("audio-codec-name")
     ?.trim()?.takeIf { it.isNotEmpty() }
