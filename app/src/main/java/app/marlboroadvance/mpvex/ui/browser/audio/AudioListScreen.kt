@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -368,21 +372,44 @@ object AudioListScreen : Screen {
               }
             }
             else -> {
-              LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                  start = 16.dp,
-                  end = 16.dp,
-                  top = 4.dp,
-                  bottom = bottomPadding + 24.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                itemsIndexed(visibleTracks, key = { _, item -> item.id }) { index, track ->
-                  AudioTrackCard(
-                    track = track,
-                    onClick = { launchAudioQueue(context, visibleTracks, index) },
-                  )
+              val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+              if (isWideScreen) {
+                LazyVerticalGrid(
+                  columns = GridCells.Fixed(2),
+                  modifier = Modifier.fillMaxSize(),
+                  contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = bottomPadding + 24.dp,
+                  ),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  gridItemsIndexed(visibleTracks, key = { _, item -> item.id }) { index, track ->
+                    AudioTrackCard(
+                      track = track,
+                      onClick = { launchAudioQueue(context, visibleTracks, index) },
+                    )
+                  }
+                }
+              } else {
+                LazyColumn(
+                  modifier = Modifier.fillMaxSize(),
+                  contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = bottomPadding + 24.dp,
+                  ),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  itemsIndexed(visibleTracks, key = { _, item -> item.id }) { index, track ->
+                    AudioTrackCard(
+                      track = track,
+                      onClick = { launchAudioQueue(context, visibleTracks, index) },
+                    )
+                  }
                 }
               }
             }

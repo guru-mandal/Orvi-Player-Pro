@@ -14,6 +14,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -29,10 +32,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -118,6 +125,7 @@ object MainScreen : Screen {
 
     val context = LocalContext.current
     val density = LocalDensity.current
+    val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 600
 
     val hideNavigationBar by _shouldHideNavigationBar.collectAsState()
 
@@ -126,87 +134,141 @@ object MainScreen : Screen {
       persistentSelectedTab = selectedTab
     }
 
-    // Scaffold with bottom navigation bar
+    // Scaffold with adaptive NavigationRail (tablet/wide) or floating pill dock (phone)
     Scaffold(
       modifier = Modifier.fillMaxSize(),
       bottomBar = {
-        // Animated bottom navigation bar with slide animations
-        AnimatedVisibility(
-          visible = !hideNavigationBar,
-          enter = slideInVertically(
-            animationSpec = tween(durationMillis = 300),
-            initialOffsetY = { fullHeight -> fullHeight }
-          ),
-          exit = slideOutVertically(
-            animationSpec = tween(durationMillis = 300),
-            targetOffsetY = { fullHeight -> fullHeight }
-          )
-        ) {
-          Surface(
-            modifier = Modifier
-              .navigationBarsPadding()
-              .padding(horizontal = 14.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-            shadowElevation = 14.dp,
-            tonalElevation = 4.dp,
-          ) {
-            val navColors = NavigationBarItemDefaults.colors(
-              selectedIconColor = MaterialTheme.colorScheme.primary,
-              selectedTextColor = MaterialTheme.colorScheme.primary,
-              indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-              unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-              unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (!isTabletLayout) {
+          // Animated bottom navigation bar with slide animations
+          AnimatedVisibility(
+            visible = !hideNavigationBar,
+            enter = slideInVertically(
+              animationSpec = tween(durationMillis = 300),
+              initialOffsetY = { fullHeight -> fullHeight }
+            ),
+            exit = slideOutVertically(
+              animationSpec = tween(durationMillis = 300),
+              targetOffsetY = { fullHeight -> fullHeight }
             )
-            NavigationBar(
-              containerColor = Color.Transparent,
-              tonalElevation = 0.dp,
-              modifier = Modifier.clip(RoundedCornerShape(32.dp)),
+          ) {
+            Surface(
+              modifier = Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+              shape = RoundedCornerShape(32.dp),
+              color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
+              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+              shadowElevation = 14.dp,
+              tonalElevation = 4.dp,
             ) {
-              NavigationBarItem(
-                icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-                label = { Text("Home") },
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                colors = navColors,
+              val navColors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              NavigationBarItem(
-                icon = { Icon(Icons.Filled.MusicNote, contentDescription = "Music") },
-                label = { Text("Music") },
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                colors = navColors,
-              )
-              NavigationBarItem(
-                icon = { Icon(Icons.Filled.History, contentDescription = "Recents") },
-                label = { Text("Recents") },
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                colors = navColors,
-              )
-              NavigationBarItem(
-                icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = "Playlists") },
-                label = { Text("Playlists") },
-                selected = selectedTab == 3,
-                onClick = { selectedTab = 3 },
-                colors = navColors,
-              )
-              NavigationBarItem(
-                icon = { Icon(Icons.Filled.Language, contentDescription = "Network") },
-                label = { Text("Network") },
-                selected = selectedTab == 4,
-                onClick = { selectedTab = 4 },
-                colors = navColors,
-              )
+              NavigationBar(
+                containerColor = Color.Transparent,
+                tonalElevation = 0.dp,
+                modifier = Modifier.clip(RoundedCornerShape(32.dp)),
+              ) {
+                NavigationBarItem(
+                  icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                  label = { Text("Home") },
+                  selected = selectedTab == 0,
+                  onClick = { selectedTab = 0 },
+                  colors = navColors,
+                )
+                NavigationBarItem(
+                  icon = { Icon(Icons.Filled.MusicNote, contentDescription = "Music") },
+                  label = { Text("Music") },
+                  selected = selectedTab == 1,
+                  onClick = { selectedTab = 1 },
+                  colors = navColors,
+                )
+                NavigationBarItem(
+                  icon = { Icon(Icons.Filled.History, contentDescription = "Recents") },
+                  label = { Text("Recents") },
+                  selected = selectedTab == 2,
+                  onClick = { selectedTab = 2 },
+                  colors = navColors,
+                )
+                NavigationBarItem(
+                  icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = "Playlists") },
+                  label = { Text("Playlists") },
+                  selected = selectedTab == 3,
+                  onClick = { selectedTab = 3 },
+                  colors = navColors,
+                )
+                NavigationBarItem(
+                  icon = { Icon(Icons.Filled.Language, contentDescription = "Network") },
+                  label = { Text("Network") },
+                  selected = selectedTab == 4,
+                  onClick = { selectedTab = 4 },
+                  colors = navColors,
+                )
+              }
             }
           }
         }
       }
     ) { paddingValues ->
-      Box(modifier = Modifier.fillMaxSize()) {
-        // Always use 96dp bottom padding for floating pill dock clearance
-        val fabBottomPadding = 96.dp
+      Row(modifier = Modifier.fillMaxSize()) {
+        if (isTabletLayout && !hideNavigationBar) {
+          val railColors = NavigationRailItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          NavigationRail(
+            modifier = Modifier.fillMaxHeight(),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          ) {
+            Spacer(modifier = Modifier.weight(1f))
+            NavigationRailItem(
+              icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+              label = { Text("Home") },
+              selected = selectedTab == 0,
+              onClick = { selectedTab = 0 },
+              colors = railColors,
+            )
+            NavigationRailItem(
+              icon = { Icon(Icons.Filled.MusicNote, contentDescription = "Music") },
+              label = { Text("Music") },
+              selected = selectedTab == 1,
+              onClick = { selectedTab = 1 },
+              colors = railColors,
+            )
+            NavigationRailItem(
+              icon = { Icon(Icons.Filled.History, contentDescription = "Recents") },
+              label = { Text("Recents") },
+              selected = selectedTab == 2,
+              onClick = { selectedTab = 2 },
+              colors = railColors,
+            )
+            NavigationRailItem(
+              icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = "Playlists") },
+              label = { Text("Playlists") },
+              selected = selectedTab == 3,
+              onClick = { selectedTab = 3 },
+              colors = railColors,
+            )
+            NavigationRailItem(
+              icon = { Icon(Icons.Filled.Language, contentDescription = "Network") },
+              label = { Text("Network") },
+              selected = selectedTab == 4,
+              onClick = { selectedTab = 4 },
+              colors = railColors,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+          }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        // Use 96dp bottom padding for floating pill dock on phone, compact on tablet rail
+        val fabBottomPadding = if (isTabletLayout) 16.dp else 96.dp
 
         AnimatedContent(
           targetState = selectedTab,
@@ -280,6 +342,7 @@ object MainScreen : Screen {
               4 -> NetworkStreamingScreen.Content()
             }
           }
+        }
         }
       }
     }

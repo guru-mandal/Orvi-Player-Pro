@@ -1,24 +1,149 @@
 <!DOCTYPE html>
-<html lang='en'>
+<html lang="en">
 <head>
-  <meta charset='UTF-8'>
-  <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-  <title>Orvi Player Pro Builds</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orvi Player Pro — Video &amp; Music Player for Android</title>
+  <meta name="description" content="Modern, ad-free Android video and music player built on libmpv with 4K HDR playback, 10-band EQ, Slowed + Reverb, and Material 3 design." />
   <style>
-    body { font-family: sans-serif; padding: 2em; background: #0d1117; color: #c9d1d9; }
-    h1 { color: #58a6ff; }
-    a { color: #58a6ff; text-decoration: none; display: block; margin: 8px 0; }
-    a:hover { text-decoration: underline; }
-    .note { color: #8b949e; font-size: 0.9em; margin-top: 1em; }
+    :root {
+      --bg: #070b14;
+      --card: #101827;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --indigo: #818cf8;
+      --gold: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #12203f 0%, var(--bg) 50%);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 48px 20px 64px; }
+    header { text-align: center; margin-bottom: 40px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold);
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      margin-bottom: 14px;
+    }
+    h1 { font-size: clamp(2rem, 5vw, 3.1rem); letter-spacing: -0.02em; margin-bottom: 12px; }
+    h1 span {
+      background: linear-gradient(90deg, var(--cyan), var(--indigo));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .lead { color: var(--muted); max-width: 640px; margin: 0 auto 26px; font-size: 1.05rem; }
+    .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-block;
+      padding: 12px 24px;
+      border-radius: 14px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.94; }
+    .btn-primary {
+      background: linear-gradient(90deg, var(--cyan), var(--indigo));
+      color: #05111f;
+    }
+    .btn-ghost {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .hero-img {
+      width: 100%;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      margin: 28px 0 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 44px;
+    }
+    .shots img {
+      width: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+    h2 { font-size: 1.4rem; margin-bottom: 16px; text-align: center; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 44px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .card h3 { font-size: 1rem; margin-bottom: 6px; color: var(--cyan); }
+    .card p { font-size: 0.9rem; color: var(--muted); }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+      border-top: 1px solid var(--border);
+      padding-top: 22px;
+    }
+    footer a { color: var(--cyan); text-decoration: none; margin: 0 8px; }
+    footer a:hover { text-decoration: underline; }
+    @media (max-width: 640px) {
+      .shots { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <h1>Orvi Player Pro Builds</h1>
-  <p>Download the latest APKs:</p>
-  <ul>
-    <li><a href='https://github.com/guru-mandal/Orvi-Player-Pro/releases'>Releases</a></li>
-    <li><a href='https://github.com/guru-mandal/Orvi-Player-Pro/actions/workflows/preview.yml'>Preview Artifacts</a></li>
-  </ul>
-  <p class='note'><a href='privacy-policy.html'>Privacy Policy</a></p>
+  <div class="wrap">
+    <header>
+      <div class="badge">Open Source &bull; Ad-Free &bull; v2.7.0</div>
+      <h1>Orvi Player <span>Pro</span></h1>
+      <p class="lead">A modern Android video &amp; music player built on <code>libmpv</code> — featuring 4K HDR playback, dedicated Music Mode, 10-band EQ, Slowed + Reverb, Scene Bookmarks, and tablet adaptive design.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/guru-mandal/Orvi-Player-Pro/releases/latest">Download Latest APK</a>
+        <a class="btn btn-ghost" href="https://github.com/guru-mandal/Orvi-Player-Pro">View on GitHub</a>
+      </div>
+    </header>
+
+    <img class="hero-img" src="screenshots/video-player.webp" alt="Orvi Player Pro Landscape Video Player" />
+    <div class="shots">
+      <img src="screenshots/home.webp" alt="Orvi Player Pro Home" />
+      <img src="screenshots/music-player.webp" alt="Orvi Player Pro Music Player" />
+      <img src="screenshots/about.webp" alt="Orvi Player Pro About" />
+    </div>
+
+    <h2>Key Features</h2>
+    <div class="grid">
+      <div class="card"><h3>4K HDR &amp; HW+</h3><p>Smooth libmpv + FFmpeg + libplacebo playback with HW+, HW, Auto &amp; SW decoding and Anime4K shaders.</p></div>
+      <div class="card"><h3>Music Mode</h3><p>Full-bleed artwork, 10-band EQ + preamp, Slowed + Reverb, and auto-cycling output device / quality badge.</p></div>
+      <div class="card"><h3>Smart Video Tools</h3><p>Continue Watching card, Scene Bookmarks, Subtitle Touch Gestures, Seekbar Previews &amp; A–B Loop.</p></div>
+      <div class="card"><h3>Tablet &amp; Privacy</h3><p>Adaptive NavigationRail on wide screens, PIN-locked Private Vault, and full XML Backup &amp; Restore.</p></div>
+    </div>
+
+    <footer>
+      <a href="https://github.com/guru-mandal/Orvi-Player-Pro/releases">All Releases</a>
+      <a href="https://github.com/guru-mandal/Orvi-Player-Pro/issues">Report Issue</a>
+      <a href="privacy-policy.html">Privacy Policy</a>
+      <p style="margin-top: 10px;">Orvi Player Pro &bull; Apache License 2.0</p>
+    </footer>
+  </div>
 </body>
 </html>

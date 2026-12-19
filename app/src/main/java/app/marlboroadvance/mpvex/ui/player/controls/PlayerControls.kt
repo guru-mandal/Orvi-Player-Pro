@@ -36,8 +36,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -79,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +94,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -106,6 +110,7 @@ import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
+import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.preferences.preference.deleteAndGet
 import app.marlboroadvance.mpvex.preferences.preference.plusAssign
@@ -139,6 +144,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import org.koin.compose.koinInject
 import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 @Suppress("CompositionLocalAllowlist")
@@ -1401,6 +1407,8 @@ fun PlayerControls(
     val audioTracks by viewModel.audioTracks.collectAsState(persistentListOf())
     val sleepTimerTimeRemaining by viewModel.remainingTime.collectAsState()
     val speedPresets by playerPreferences.speedPresets.collectAsState()
+    val subtitlesPreferences = koinInject<SubtitlesPreferences>()
+    var isSubtitleAdjustMode by remember { mutableStateOf(false) }
 
     PlayerSheets(
       viewModel = viewModel,
@@ -1442,6 +1450,10 @@ fun PlayerControls(
       onOpenPanel = onOpenPanel,
       onShowSheet = onOpenSheet,
       onDismissRequest = { onOpenSheet(Sheets.None) },
+      onEnterSubtitleGestureMode = {
+        viewModel.hideControls()
+        isSubtitleAdjustMode = true
+      },
     )
 
     val panel by viewModel.panelShown.collectAsState()
@@ -1449,5 +1461,85 @@ fun PlayerControls(
       panelShown = panel,
       onDismissRequest = { onOpenPanel(Panels.None) },
     )
+
+    // Interactive Subtitle Touch Gestures overlay (pinch to resize, vertical drag to reposition)
+    if (isSubtitleAdjustMode) {
+      var subScale by remember {
+        mutableFloatStateOf(MPVLib.getPropertyFloat("sub-scale") ?: subtitlesPreferences.subScale.get())
+      }
+      var subPos by remember {
+        mutableFloatStateOf((MPVLib.getPropertyInt("sub-pos") ?: subtitlesPreferences.subPos.get()).toFloat())
+      }
+
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(Color.Black.copy(alpha = 0.28f))
+          .pointerInput(Unit) {
+            detectTransformGestures { _, pan, zoom, _ ->
+              if (zoom != 1f) {
+                subScale = (subScale * zoom).coerceIn(0.4f, 2.5f)
+                subtitlesPreferences.subScale.set(subScale)
+                MPVLib.setPropertyFloat("sub-scale", subScale)
+              }
+              if (abs(pan.y) > 0.5f) {
+                subPos = (subPos + (pan.y / size.height.coerceAtLeast(1)) * 100f).coerceIn(0f, 100f)
+                val p = subPos.toInt()
+                subtitlesPreferences.subPos.set(p)
+                MPVLib.setPropertyInt("sub-pos", p)
+              }
+            }
+          },
+      ) {
+        Surface(
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = 28.dp),
+          shape = RoundedCornerShape(20.dp),
+          color = Color(0xFF060A14).copy(alpha = 0.88f),
+          border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f)),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Column {
+              Text(
+                text = "Subtitle Touch Adjust",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+              )
+              Text(
+                text = "Pinch: Size ${String.format(Locale.US, "%.1fx", subScale)}  •  Drag: Pos ${subPos.toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF38BDF8),
+              )
+            }
+            TextButton(
+              onClick = {
+                subScale = 1.0f
+                subPos = 100f
+                subtitlesPreferences.subScale.set(1.0f)
+                subtitlesPreferences.subPos.set(100)
+                MPVLib.setPropertyFloat("sub-scale", 1.0f)
+                MPVLib.setPropertyInt("sub-pos", 100)
+              },
+            ) {
+              Text("Reset", color = Color.White.copy(alpha = 0.8f))
+            }
+            Button(
+              onClick = {
+                isSubtitleAdjustMode = false
+                viewModel.showControls()
+              },
+            ) {
+              Text("Done")
+            }
+          }
+        }
+      }
+    }
   }
 }

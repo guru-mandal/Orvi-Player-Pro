@@ -67,6 +67,7 @@ fun PlayerSheets(
   onOpenPanel: (Panels) -> Unit,
   onShowSheet: (Sheets) -> Unit,
   onDismissRequest: () -> Unit,
+  onEnterSubtitleGestureMode: () -> Unit = {},
 ) {
   when (sheetShown) {
     Sheets.None -> {}
@@ -130,6 +131,7 @@ fun PlayerSheets(
         onRemoveSubtitle = onRemoveSubtitle,
         onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
         onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
+        onEnterSubtitleGestureMode = onEnterSubtitleGestureMode,
         onDismissRequest = onDismissRequest
       )
     }

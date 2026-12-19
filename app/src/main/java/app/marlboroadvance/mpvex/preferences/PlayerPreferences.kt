@@ -78,4 +78,77 @@ class PlayerPreferences(
     serializer = { it.toString() },
     deserializer = { it.toDoubleOrNull() ?: -1.0 }
   )
+
+  // Scene Bookmarks stored per video key as JSON (automatically included in XML backup/restore)
+  val sceneBookmarks = preferenceStore.getString("scene_bookmarks_json", "{}")
+
+  fun getBookmarks(videoKey: String): List<SceneBookmark> {
+    if (videoKey.isBlank()) return emptyList()
+    return try {
+      val root = org.json.JSONObject(sceneBookmarks.get().ifBlank { "{}" })
+      val arr = root.optJSONArray(videoKey) ?: return emptyList()
+      buildList {
+        for (i in 0 until arr.length()) {
+          val obj = arr.optJSONObject(i) ?: continue
+          add(
+            SceneBookmark(
+              id = obj.optString("id", i.toString()),
+              positionSeconds = obj.optInt("pos", 0),
+              label = obj.optString("label", "Bookmark"),
+            ),
+          )
+        }
+      }.sortedBy { it.positionSeconds }
+    } catch (_: Exception) {
+      emptyList()
+    }
+  }
+
+  fun addBookmark(videoKey: String, positionSeconds: Int, label: String): List<SceneBookmark> {
+    if (videoKey.isBlank()) return emptyList()
+    val updated = getBookmarks(videoKey).toMutableList()
+    val cleanLabel = label.trim().ifBlank { "Scene at ${positionSeconds}s" }
+    updated.add(
+      SceneBookmark(
+        id = java.util.UUID.randomUUID().toString(),
+        positionSeconds = positionSeconds.coerceAtLeast(0),
+        label = cleanLabel,
+      ),
+    )
+    saveBookmarks(videoKey, updated)
+    return updated.sortedBy { it.positionSeconds }
+  }
+
+  fun removeBookmark(videoKey: String, id: String): List<SceneBookmark> {
+    if (videoKey.isBlank()) return emptyList()
+    val updated = getBookmarks(videoKey).filterNot { it.id == id }
+    saveBookmarks(videoKey, updated)
+    return updated
+  }
+
+  private fun saveBookmarks(videoKey: String, list: List<SceneBookmark>) {
+    try {
+      val root = org.json.JSONObject(sceneBookmarks.get().ifBlank { "{}" })
+      val arr = org.json.JSONArray()
+      list.sortedBy { it.positionSeconds }.forEach { bm ->
+        arr.put(
+          org.json.JSONObject().apply {
+            put("id", bm.id)
+            put("pos", bm.positionSeconds)
+            put("label", bm.label)
+          },
+        )
+      }
+      if (arr.length() == 0) root.remove(videoKey) else root.put(videoKey, arr)
+      sceneBookmarks.set(root.toString())
+    } catch (_: Exception) {
+      // ignore malformed JSON
+    }
+  }
 }
+
+data class SceneBookmark(
+  val id: String,
+  val positionSeconds: Int,
+  val label: String,
+)

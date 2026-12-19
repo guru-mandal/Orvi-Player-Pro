@@ -12,10 +12,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
 import app.marlboroadvance.mpvex.ui.player.TrackNode
 import app.marlboroadvance.mpvex.ui.theme.spacing
+import `is`.xyz.mpv.MPVLib
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import org.koin.compose.koinInject
+import java.util.Locale
 
 sealed class SubtitleItem {
   data class Track(val node: TrackNode) : SubtitleItem()
@@ -33,8 +37,10 @@ fun SubtitlesSheet(
   onOpenSubtitleDelay: () -> Unit,
   onRemoveSubtitle: (Int) -> Unit,
   onDismissRequest: () -> Unit,
+  onEnterSubtitleGestureMode: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
+  val subtitlesPreferences = koinInject<SubtitlesPreferences>()
   val items = remember(tracks) {
     val list = mutableListOf<SubtitleItem>()
     
@@ -108,7 +114,68 @@ fun SubtitlesSheet(
       }
     },
     footer = {
-      Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
+      var liveScale by remember { mutableFloatStateOf(MPVLib.getPropertyFloat("sub-scale") ?: subtitlesPreferences.subScale.get()) }
+      var livePos by remember { mutableFloatStateOf((MPVLib.getPropertyInt("sub-pos") ?: subtitlesPreferences.subPos.get()).toFloat()) }
+
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.smaller),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Size & Position",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          FilledTonalButton(
+            onClick = {
+              onDismissRequest()
+              onEnterSubtitleGestureMode()
+            },
+          ) {
+            Icon(Icons.Default.PanTool, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Touch Adjust")
+          }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Size", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
+          Slider(
+            value = liveScale,
+            onValueChange = {
+              liveScale = it
+              subtitlesPreferences.subScale.set(it)
+              MPVLib.setPropertyFloat("sub-scale", it)
+            },
+            valueRange = 0.4f..2.5f,
+            modifier = Modifier.weight(1f),
+          )
+          Text(String.format(Locale.US, "%.1fx", liveScale), style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Pos", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
+          Slider(
+            value = livePos,
+            onValueChange = {
+              livePos = it
+              val p = it.toInt()
+              subtitlesPreferences.subPos.set(p)
+              MPVLib.setPropertyInt("sub-pos", p)
+            },
+            valueRange = 0f..100f,
+            modifier = Modifier.weight(1f),
+          )
+          Text("${livePos.toInt()}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
+        }
+        Spacer(modifier = Modifier.height(MaterialTheme.spacing.smaller))
+      }
     },
     modifier = modifier,
   )

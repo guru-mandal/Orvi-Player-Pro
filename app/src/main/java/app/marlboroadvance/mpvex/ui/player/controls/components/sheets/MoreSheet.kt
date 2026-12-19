@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
@@ -26,6 +28,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -166,6 +169,103 @@ val scope = rememberCoroutineScope()
             leadingIcon = null,
           )
         }
+      }
+
+      Text(
+        text = "Scene Bookmarks",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
+      )
+      val currentPathKey = remember { MPVLib.getPropertyString("path") ?: MPVLib.getPropertyString("media-title") ?: "" }
+      var bookmarks by remember(currentPathKey) { mutableStateOf(playerPreferences.getBookmarks(currentPathKey)) }
+      var showAddBookmarkDialog by remember { mutableStateOf(false) }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        FilterChip(
+          selected = false,
+          onClick = { showAddBookmarkDialog = true },
+          leadingIcon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
+          label = {
+            val posSec = MPVLib.getPropertyInt("time-pos") ?: 0
+            Text("Add at ${DateUtils.formatElapsedTime(posSec.toLong())}")
+          },
+        )
+      }
+
+      if (bookmarks.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          bookmarks.forEach { bm ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              TextButton(
+                onClick = {
+                  MPVLib.command("seek", bm.positionSeconds.toString(), "absolute")
+                  onDismissRequest()
+                },
+                modifier = Modifier.weight(1f),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(bm.label)
+                  Text(DateUtils.formatElapsedTime(bm.positionSeconds.toLong()))
+                }
+              }
+              IconButton(
+                onClick = {
+                  bookmarks = playerPreferences.removeBookmark(currentPathKey, bm.id)
+                },
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Delete,
+                  contentDescription = "Delete bookmark",
+                  tint = MaterialTheme.colorScheme.error,
+                )
+              }
+            }
+          }
+        }
+      }
+
+      if (showAddBookmarkDialog) {
+        val posSec = MPVLib.getPropertyInt("time-pos") ?: 0
+        var labelInput by remember { mutableStateOf("Scene ${bookmarks.size + 1}") }
+        AlertDialog(
+          onDismissRequest = { showAddBookmarkDialog = false },
+          title = { Text("Add Scene Bookmark") },
+          text = {
+            OutlinedTextField(
+              value = labelInput,
+              onValueChange = { labelInput = it },
+              label = { Text("Label (${DateUtils.formatElapsedTime(posSec.toLong())})") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          },
+          confirmButton = {
+            TextButton(
+              onClick = {
+                bookmarks = playerPreferences.addBookmark(currentPathKey, posSec, labelInput)
+                showAddBookmarkDialog = false
+              },
+            ) {
+              Text("Save")
+            }
+          },
+          dismissButton = {
+            TextButton(onClick = { showAddBookmarkDialog = false }) {
+              Text("Cancel")
+            }
+          },
+        )
       }
 
       Text(

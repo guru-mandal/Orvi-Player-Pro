@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
@@ -95,6 +96,7 @@ import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.pullrefresh.PullRefreshBox
 import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
+import app.marlboroadvance.mpvex.ui.browser.cards.ContinueWatchingHeroCard
 import app.marlboroadvance.mpvex.ui.browser.cards.FolderCard
 import app.marlboroadvance.mpvex.ui.browser.cards.VideoCard
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
@@ -754,6 +756,11 @@ private fun GridContent(
       horizontalArrangement = Arrangement.spacedBy(4.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+      if (recentlyPlayedFilePath != null && !selectionManager.isInSelectionMode) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+          ContinueWatchingHeroCard(refreshKey = recentlyPlayedFilePath)
+        }
+      }
       items(folders.size) { index ->
         val folder = folders[index]
         val isRecentlyPlayed = recentlyPlayedFilePath?.let { filePath ->
@@ -824,6 +831,11 @@ private fun ListContent(
         bottom = navigationBarHeight
       ),
     ) {
+      if (recentlyPlayedFilePath != null && !selectionManager.isInSelectionMode) {
+        item {
+          ContinueWatchingHeroCard(refreshKey = recentlyPlayedFilePath)
+        }
+      }
       items(folders) { folder ->
         val isRecentlyPlayed = recentlyPlayedFilePath?.let { filePath ->
           val file = File(filePath)
