@@ -3,14 +3,23 @@ package app.marlboroadvance.mpvex.ui.player.controls
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
+import android.os.Build
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +41,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.MoreVert
@@ -49,7 +61,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,15 +84,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState as collectPrefAsState
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
@@ -90,6 +106,8 @@ import app.marlboroadvance.mpvex.ui.player.RepeatMode
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import java.util.Locale
@@ -109,9 +127,10 @@ private data class AudioMetadataInfo(
 
 private data class AudioFormatBadge(
   val codec: String,
-  val shortLabel: String,
-  val fullDetails: String,
-)
+  val specs: String,
+) {
+  val fullDetails: String get() = listOf(codec, specs).filter { it.isNotBlank() }.joinToString(" · ")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,7 +162,9 @@ fun MusicNowPlayingOverlay(
   val slowedKeepPitch by audioPreferences.slowedKeepPitch.collectPrefAsState()
 
   var metadata by remember { mutableStateOf(AudioMetadataInfo()) }
-  var formatBadge by remember { mutableStateOf<AudioFormatBadge?>(null) }
+  var formatBadge by remember(mediaPath, mediaTitle) { mutableStateOf<AudioFormatBadge?>(null) }
+  var outputDevice by remember { mutableStateOf<String?>(null) }
+  var showOutput by remember(mediaPath, mediaTitle) { mutableStateOf(false) }
   var showMenuSheet by remember { mutableStateOf(false) }
   var showSlowedDialog by remember { mutableStateOf(false) }
   var showInfoDialog by remember { mutableStateOf(false) }
@@ -166,8 +187,22 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  LaunchedEffect(mediaPath, duration) {
-    formatBadge = withContext(Dispatchers.IO) { readAudioFormatBadge() }
+  // MPV may publish audio parameters after the file is opened or when the track changes.
+  LaunchedEffect(mediaPath, mediaTitle) {
+    while (isActive) {
+      val (format, output) = withContext(Dispatchers.IO) {
+        readAudioFormatBadge() to readAudioOutput(context)
+      }
+      formatBadge = format
+      outputDevice = output
+      delay(1000)
+    }
+  }
+  LaunchedEffect(showOutput) {
+    if (showOutput) {
+      delay(10_000)
+      showOutput = false
+    }
   }
 
   // Keep Slowed + Reverb FX applied seamlessly across track switches
@@ -468,34 +503,15 @@ fun MusicNowPlayingOverlay(
 
       Spacer(modifier = Modifier.height(22.dp))
 
-      // Bottom Pill Row: Background · [Audio Quality Badge] · Slowed · Sleep
-      // (10-Band EQ moved cleanly inside the 3-dot Menu sheet)
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        MusicPillChip(
-          text = "Background",
-          onClick = { activity?.triggerBackgroundPlayback() },
-        )
-        MusicPillChip(
-          text = formatBadge?.shortLabel ?: "Audio",
-          accent = formatBadge != null,
-          onClick = { showInfoDialog = true },
-        )
-        MusicPillChip(
-          text = if (slowedEnabled) "Slowed • On" else "Slowed",
-          accent = slowedEnabled,
-          onClick = { showSlowedDialog = true },
-        )
-        MusicPillChip(
-          text = "Sleep",
-          onClick = onOpenMoreSheet,
-        )
-      }
+      // Only the complete audio quality badge is visible; other functions stay in the menu.
+      MusicQualityBadge(
+        format = formatBadge,
+        playing = !paused,
+        accent = remember(metadata.artwork) { artworkBadgeAccent(metadata.artwork) },
+        outputDevice = outputDevice,
+        showOutput = showOutput,
+        onClick = { showOutput = !showOutput },
+      )
 
       Spacer(modifier = Modifier.height(8.dp))
     }
@@ -631,54 +647,34 @@ fun MusicNowPlayingOverlay(
       onDismissRequest = { showSlowedDialog = false },
       title = { Text("Slowed + reverb") },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-              selected = !enabled,
-              onClick = { applySlowed(false, 1.0f, 0f, 0f, keepPitch) },
-              label = { Text("Off") },
-            )
-            FilterChip(
-              selected = enabled && kotlin.math.abs(speed - 0.85f) < 0.02f,
-              onClick = { applySlowed(true, 0.85f, 0.4f, 0.2f, false) },
-              label = { Text("Slowed") },
-            )
-            FilterChip(
-              selected = enabled && kotlin.math.abs(speed - 1.25f) < 0.02f,
-              onClick = { applySlowed(true, 1.25f, 0f, 0f, false) },
-              label = { Text("Nightcore") },
-            )
+        Column(
+          modifier = Modifier.verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+          ) {
+            SlowedPreset(Icons.Filled.FastRewind, "Slowed", enabled && kotlin.math.abs(speed - 0.85f) < 0.02f) {
+              applySlowed(true, 0.85f, 0.4f, 0.2f, false)
+            }
+            SlowedPreset(Icons.Filled.FastForward, "Nightcore", enabled && kotlin.math.abs(speed - 1.25f) < 0.02f) {
+              applySlowed(true, 1.25f, 0f, 0f, false)
+            }
+            SlowedPreset(Icons.Filled.Block, "Off", !enabled) {
+              applySlowed(false, 1.0f, 0f, 0f, keepPitch)
+            }
           }
 
-          Text(
-            text = String.format(Locale.US, "Speed: %.2fx", speed),
-            style = MaterialTheme.typography.labelMedium,
-          )
-          Slider(
-            value = speed,
-            onValueChange = { applySlowed(true, it, reverb, bass, keepPitch) },
-            valueRange = 0.5f..1.5f,
-          )
-
-          Text(
-            text = "Reverb: ${(reverb * 100).toInt()}%",
-            style = MaterialTheme.typography.labelMedium,
-          )
-          Slider(
-            value = reverb,
-            onValueChange = { applySlowed(true, speed, it, bass, keepPitch) },
-            valueRange = 0f..1f,
-          )
-
-          Text(
-            text = "Bass: ${(bass * 100).toInt()}%",
-            style = MaterialTheme.typography.labelMedium,
-          )
-          Slider(
-            value = bass,
-            onValueChange = { applySlowed(true, speed, reverb, it, keepPitch) },
-            valueRange = 0f..1f,
-          )
+          SlowedSlider("Speed", String.format(Locale.US, "%.2fx", speed), speed, 0.5f..1.5f) {
+            applySlowed(true, it, reverb, bass, keepPitch)
+          }
+          SlowedSlider("Reverb", "${(reverb * 100).toInt()}%", reverb, 0f..1f) {
+            applySlowed(true, speed, it, bass, keepPitch)
+          }
+          SlowedSlider("Bass", "${(bass * 100).toInt()}%", bass, 0f..1f) {
+            applySlowed(true, speed, reverb, it, keepPitch)
+          }
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -732,32 +728,136 @@ fun MusicNowPlayingOverlay(
   }
 }
 
+/** OrviTune-inspired quality pill, using real MPV parameters instead of Media3 Format. */
 @Composable
-private fun MusicPillChip(
-  text: String,
+private fun MusicQualityBadge(
+  format: AudioFormatBadge?,
+  playing: Boolean,
+  accent: Color,
+  outputDevice: String?,
+  showOutput: Boolean,
   onClick: () -> Unit,
-  accent: Boolean = false,
 ) {
   Surface(
     modifier = Modifier
-      .clip(RoundedCornerShape(50))
+      .widthIn(max = 500.dp)
+      .clip(CircleShape)
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(50),
-    color = if (accent) MusicTeal.copy(alpha = 0.16f) else MusicSurface,
-    border = BorderStroke(
-      1.dp,
-      if (accent) MusicTeal.copy(alpha = 0.55f) else MusicSurfaceBorder,
-    ),
+    shape = CircleShape,
+    color = accent.copy(alpha = 0.15f),
+    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.42f)),
   ) {
-    Text(
-      text = text,
-      style = MaterialTheme.typography.labelMedium,
-      fontWeight = FontWeight.Medium,
-      color = if (accent) MusicTeal else Color.White,
-      maxLines = 1,
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-    )
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+      MusicQualityBars(playing, accent)
+      if (showOutput) {
+        Text(
+          text = outputDevice ?: "Phone speaker",
+          fontSize = 11.sp,
+          color = Color.White.copy(alpha = 0.8f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
+        )
+      } else {
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          color = accent.copy(alpha = 0.18f),
+          border = BorderStroke(0.75.dp, accent.copy(alpha = 0.5f)),
+        ) {
+          Text(
+            text = format?.codec ?: "AUDIO",
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.9.sp,
+            maxLines = 1,
+            color = Color.White.copy(alpha = 0.9f),
+          )
+        }
+        Text(
+          text = format?.specs?.takeIf { it.isNotBlank() } ?: "Format unavailable",
+          fontSize = 11.sp,
+          color = Color.White.copy(alpha = 0.72f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
+        )
+      }
+      if (outputDevice != null) {
+        Icon(Icons.Filled.Headset, contentDescription = "External audio output", tint = Color.White,
+          modifier = Modifier.size(14.dp))
+      }
+    }
   }
+}
+
+@Composable
+private fun MusicQualityBars(playing: Boolean, accent: Color) {
+  val active = playing && LocalWindowInfo.current.isWindowFocused
+  val phase = if (active) {
+    val animation = rememberInfiniteTransition(label = "Quality bars")
+    val value by animation.animateFloat(
+      initialValue = 0f,
+      targetValue = (2 * Math.PI).toFloat(),
+      animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing)),
+      label = "Bar phase",
+    )
+    value
+  } else 0f
+  Canvas(modifier = Modifier.size(15.dp)) {
+    val width = size.width / 9f
+    val rest = floatArrayOf(0.33f, 0.58f, 0.83f, 0.58f, 0.33f)
+    for (index in rest.indices) {
+      val level = if (active) 0.25f + 0.75f * kotlin.math.abs(
+        kotlin.math.sin(phase + index * 1.2f),
+      ) else rest[index]
+      val height = size.height * level
+      drawRoundRect(
+        color = accent,
+        topLeft = Offset(index * width * 2f, (size.height - height) / 2f),
+        size = Size(width, height),
+        cornerRadius = CornerRadius(width / 2f),
+      )
+    }
+  }
+}
+
+@Composable
+private fun SlowedPreset(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+  Column(
+    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+      .padding(horizontal = 9.dp, vertical = 10.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+    Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
+  }
+}
+
+@Composable
+private fun SlowedSlider(label: String, valueLabel: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Text(label, style = MaterialTheme.typography.bodyMedium)
+    Text(valueLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+  }
+  // Classic thin track and rounded thumb, using the existing dialog's blue accent.
+  androidx.compose.material.Slider(
+    value = value.coerceIn(range.start, range.endInclusive),
+    onValueChange = onChange,
+    valueRange = range,
+    colors = androidx.compose.material.SliderDefaults.colors(
+      thumbColor = Color.White,
+      activeTrackColor = MaterialTheme.colorScheme.primary,
+      inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
+    ),
+    modifier = Modifier.fillMaxWidth(),
+  )
 }
 
 @Composable
@@ -799,43 +899,81 @@ private fun OrviTuneMenuItem(
   }
 }
 
-private fun readAudioFormatBadge(): AudioFormatBadge? {
-  return try {
-    val codecRaw = MPVLib.getPropertyString("audio-codec-name")?.uppercase(Locale.US)?.trim()
-      ?: return null
-    if (codecRaw.isBlank()) return null
-    val bitrateBps = MPVLib.getPropertyInt("audio-bitrate") ?: 0
-    val sampleRate = MPVLib.getPropertyInt("audio-params/samplerate") ?: 0
-    val channels = MPVLib.getPropertyInt("audio-params/channel-count") ?: 0
-
-    val shortParts = buildList {
-      add(codecRaw)
-      if (bitrateBps > 0) add("${bitrateBps / 1000} kbps")
-    }
-    val fullParts = buildList {
-      add(codecRaw)
-      if (bitrateBps > 0) add("${bitrateBps / 1000} kbps")
-      if (sampleRate > 0) {
-        if (sampleRate % 1000 == 0) add("${sampleRate / 1000} kHz")
-        else add(String.format(Locale.US, "%.1f kHz", sampleRate / 1000.0))
-      }
-      when (channels) {
-        1 -> add("Mono")
-        2 -> add("Stereo")
-        6 -> add("5.1")
-        8 -> add("7.1")
-        else -> if (channels > 0) add("$channels ch")
-      }
-    }
-    AudioFormatBadge(
-      codec = codecRaw,
-      shortLabel = shortParts.joinToString(" • "),
-      fullDetails = fullParts.joinToString(" • "),
-    )
-  } catch (_: Exception) {
+/** Map MPV codec names to the same user-facing fields shown in OrviTune. */
+private fun readAudioFormatBadge(): AudioFormatBadge? = try {
+  val raw = MPVLib.getPropertyString("audio-codec-name")
+    ?.trim()?.takeIf { it.isNotEmpty() }
+    ?: MPVLib.getPropertyString("audio-codec")?.trim()?.takeIf { it.isNotEmpty() }
+  val name = raw?.lowercase(Locale.US)?.removePrefix("audio/").orEmpty()
+  if (name.isBlank()) {
     null
+  } else {
+    val codec = when {
+      name.startsWith("opus") -> "OPUS"
+      name.contains("eac3") || name.contains("e-ac-3") || name.contains("ac3") || name.contains("ac-3") -> "DOLBY"
+      name.startsWith("aac") || name.startsWith("mp4a") -> "AAC"
+      name.startsWith("mp3") || name.contains("mpeg audio layer 3") -> "MP3"
+      name.startsWith("flac") -> "FLAC"
+      name.startsWith("vorbis") -> "VORBIS"
+      name.startsWith("pcm") -> "PCM"
+      else -> name.substringBefore(" ").uppercase(Locale.US)
+    }
+    val bps = MPVLib.getPropertyDouble("audio-bitrate")
+      ?: MPVLib.getPropertyInt("audio-bitrate")?.toDouble() ?: 0.0
+    val rate = MPVLib.getPropertyInt("audio-params/samplerate") ?: 0
+    val channels = MPVLib.getPropertyInt("audio-params/channel-count") ?: 0
+    val details = mutableListOf<String>()
+    if (bps.isFinite() && bps > 0) details += "${kotlin.math.round(bps / 1000).toInt()} kbps"
+    if (rate > 0) {
+      val kHz = if (rate % 1000 == 0) (rate / 1000).toString()
+        else String.format(Locale.US, "%.1f", rate / 1000.0)
+      details += "$kHz kHz"
+    }
+    when (channels) {
+      1 -> details += "Mono"
+      2 -> details += "Stereo"
+      6 -> details += "5.1"
+      8 -> details += "7.1"
+      else -> if (channels > 0) details += "$channels ch"
+    }
+    AudioFormatBadge(codec, details.joinToString(" · "))
   }
+} catch (_: Exception) {
+  null
 }
+
+// Derive a readable badge tint from the album art, without changing the player theme.
+private fun artworkBadgeAccent(artwork: Bitmap?): Color = runCatching {
+  if (artwork == null || artwork.width == 0 || artwork.height == 0) return@runCatching MusicTeal
+  val hsv = FloatArray(3)
+  val bins = FloatArray(12)
+  for (y in 0 until 16) for (x in 0 until 16) {
+    val pixel = artwork.getPixel(x * artwork.width / 16, y * artwork.height / 16)
+    android.graphics.Color.colorToHSV(pixel, hsv)
+    if (hsv[1] > 0.18f && hsv[2] > 0.18f) {
+      bins[(hsv[0] / 30f).toInt().coerceIn(0, 11)] += hsv[1] * hsv[2]
+    }
+  }
+  val index = bins.indices.maxByOrNull { bins[it] } ?: 0
+  if (bins[index] < 4f) MusicTeal else Color(android.graphics.Color.HSVToColor(floatArrayOf(index * 30f + 15f, 0.65f, 1f)))
+}.getOrDefault(MusicTeal)
+
+private fun readAudioOutput(context: Context): String? = runCatching {
+  val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  val outputs = if (Build.VERSION.SDK_INT >= 33) {
+    audio.getAudioDevicesForAttributes(AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_MEDIA)
+      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+  } else {
+    audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+  }
+  val external = setOf(
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
+    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+  )
+  outputs.firstOrNull { it.type in external }?.productName?.toString()
+}.getOrNull()
 
 private fun extractAudioMetadata(context: Context, path: String): AudioMetadataInfo {
   val isNetwork = listOf("http://", "https://", "rtsp://", "rtmp://", "smb://", "ftp://", "dav://", "davs://")
