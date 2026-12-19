@@ -24,6 +24,17 @@ enum class AppTheme(
   val backgroundDark: Color,
   val isDynamic: Boolean = false,
 ) {
+  AuroraObsidian(
+    titleRes = R.string.theme_aurora_obsidian,
+    primaryLight = Color(0xFF0284C7),
+    primaryDark = Color(0xFF38BDF8),
+    secondaryLight = Color(0xFF4F46E5),
+    secondaryDark = Color(0xFF818CF8),
+    tertiaryLight = Color(0xFFD97706),
+    tertiaryDark = Color(0xFFFBBF24),
+    backgroundLight = Color(0xFFF4F7FB),
+    backgroundDark = Color(0xFF060A14),
+  ),
   Default(
     titleRes = R.string.theme_default,
     primaryLight = Color(0xFF794F81),
@@ -412,6 +423,42 @@ enum class AppTheme(
    * Get the dark color scheme for this theme
    */
   fun getDarkColorScheme(): ColorScheme {
+    if (this == AuroraObsidian) {
+      return darkColorScheme(
+        primary = Color(0xFF38BDF8),
+        onPrimary = Color(0xFF041826),
+        primaryContainer = Color(0xFF0C2A45),
+        onPrimaryContainer = Color(0xFFBAE6FD),
+        secondary = Color(0xFF818CF8),
+        onSecondary = Color(0xFF0F1035),
+        secondaryContainer = Color(0xFF1E224A),
+        onSecondaryContainer = Color(0xFFE0E7FF),
+        tertiary = Color(0xFFFBBF24),
+        onTertiary = Color(0xFF2E1E00),
+        tertiaryContainer = Color(0xFF3B2A0C),
+        onTertiaryContainer = Color(0xFFFDE68A),
+        error = Color(0xFFF87171),
+        onError = Color(0xFF450A0A),
+        errorContainer = Color(0xFF5C1515),
+        onErrorContainer = Color(0xFFFECACA),
+        background = Color(0xFF060A14),
+        onBackground = Color(0xFFF1F5F9),
+        surface = Color(0xFF060A14),
+        onSurface = Color(0xFFF1F5F9),
+        surfaceVariant = Color(0xFF151E31),
+        onSurfaceVariant = Color(0xFF94A3B8),
+        outline = Color(0xFF334155),
+        outlineVariant = Color(0xFF1E293B),
+        inverseSurface = Color(0xFFF1F5F9),
+        inverseOnSurface = Color(0xFF0F172A),
+        inversePrimary = Color(0xFF0284C7),
+        surfaceContainerLowest = Color(0xFF04070F),
+        surfaceContainerLow = Color(0xFF0D1424),
+        surfaceContainer = Color(0xFF111827),
+        surfaceContainerHigh = Color(0xFF162033),
+        surfaceContainerHighest = Color(0xFF1E293B),
+      )
+    }
     val surfaceTint = primaryDark.copy(alpha = 0.05f).compositeOver(backgroundDark)
     return darkColorScheme(
       primary = primaryDark,

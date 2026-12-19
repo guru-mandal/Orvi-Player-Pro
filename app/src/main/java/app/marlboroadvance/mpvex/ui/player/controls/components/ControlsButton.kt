@@ -61,8 +61,8 @@ fun ControlsButton(
           indication = ripple(),
         ),
     shape = CircleShape,
-    color = if (hideBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
-    contentColor = color ?: MaterialTheme.colorScheme.onSurface,
+    color = if (hideBackground) Color.Transparent else Color.Black.copy(alpha = 0.52f),
+    contentColor = color ?: Color.White,
     tonalElevation = 0.dp,
     shadowElevation = 0.dp,
     border =
@@ -71,14 +71,14 @@ fun ControlsButton(
       } else {
         BorderStroke(
           1.dp,
-          MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+          Color.White.copy(alpha = 0.22f),
         )
       },
   ) {
     Icon(
       imageVector = icon,
       contentDescription = title,
-      tint = color ?: MaterialTheme.colorScheme.onSurface,
+      tint = color ?: Color.White,
       modifier =
         Modifier
           .padding(MaterialTheme.spacing.small)

@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -280,24 +283,58 @@ object AudioListScreen : Screen {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Button(
-                onClick = { launchAudioQueue(context, visibleTracks, 0) },
-                modifier = Modifier.weight(1f),
+              Box(
+                modifier = Modifier
+                  .weight(1f)
+                  .height(46.dp)
+                  .clip(RoundedCornerShape(16.dp))
+                  .background(
+                    Brush.horizontalGradient(
+                      listOf(Color(0xFF38BDF8), Color(0xFF818CF8)),
+                    ),
+                  )
+                  .clickable { launchAudioQueue(context, visibleTracks, 0) },
+                contentAlignment = Alignment.Center,
               ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Play All (${visibleTracks.size})")
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                  Text(
+                    "Play All (${visibleTracks.size})",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
+                  )
+                }
               }
-              FilledTonalButton(
-                onClick = {
-                  val shuffled = visibleTracks.shuffled()
-                  launchAudioQueue(context, shuffled, 0)
-                },
-                modifier = Modifier.weight(1f),
+              Surface(
+                modifier = Modifier
+                  .weight(1f)
+                  .height(46.dp)
+                  .clip(RoundedCornerShape(16.dp))
+                  .clickable {
+                    val shuffled = visibleTracks.shuffled()
+                    launchAudioQueue(context, shuffled, 0)
+                  },
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
               ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Shuffle")
+                Row(
+                  modifier = Modifier.fillMaxSize(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.Center,
+                ) {
+                  Icon(Icons.Filled.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    "Shuffle",
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
+                  )
+                }
               }
             }
           }
@@ -364,10 +401,11 @@ private fun AudioTrackCard(
   Surface(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(18.dp))
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(16.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.90f),
+    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
   ) {
     Row(
       modifier = Modifier
@@ -379,14 +417,18 @@ private fun AudioTrackCard(
       Box(
         modifier = Modifier
           .size(48.dp)
-          .clip(RoundedCornerShape(12.dp))
-          .background(MaterialTheme.colorScheme.primaryContainer),
+          .clip(RoundedCornerShape(14.dp))
+          .background(
+            Brush.linearGradient(
+              listOf(Color(0xFF0EA5E9), Color(0xFF6366F1), Color(0xFFA855F7)),
+            ),
+          ),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = Icons.Filled.MusicNote,
           contentDescription = null,
-          tint = MaterialTheme.colorScheme.onPrimaryContainer,
+          tint = Color.White,
           modifier = Modifier.size(24.dp),
         )
       }

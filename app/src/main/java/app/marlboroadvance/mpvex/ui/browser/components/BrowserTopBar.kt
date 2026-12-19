@@ -46,14 +46,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
@@ -175,11 +179,7 @@ private fun NormalTopBar(
 
   TopAppBar(
     colors = TopAppBarDefaults.topAppBarColors(
-      containerColor = if (MaterialTheme.colorScheme.background == Color.Black) {
-        Color.Black
-      } else {
-        MaterialTheme.colorScheme.surfaceContainer
-      },
+      containerColor = MaterialTheme.colorScheme.background,
     ),
     title = {
       val titleModifier = Modifier
@@ -209,27 +209,53 @@ private fun NormalTopBar(
           )
         }
 
-      Text(
-        title,
-        style =
-          if (onBackClick == null) {
-            MaterialTheme.typography.headlineMediumEmphasized
-          } else {
-            MaterialTheme.typography.headlineSmall
+      if (onBackClick == null && title.endsWith(" Pro")) {
+        val baseTitle = title.removeSuffix(" Pro")
+        Text(
+          text = buildAnnotatedString {
+            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground)) {
+              append(baseTitle)
+              append(" ")
+            }
+            withStyle(
+              SpanStyle(
+                brush = Brush.horizontalGradient(
+                  listOf(Color(0xFF38BDF8), Color(0xFF818CF8)),
+                ),
+              ),
+            ) {
+              append("Pro")
+            }
           },
-        fontWeight = FontWeight.ExtraBold,
-        color = MaterialTheme.colorScheme.primary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier =
-          titleModifier.then(
+          style = MaterialTheme.typography.headlineMediumEmphasized,
+          fontWeight = FontWeight.ExtraBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = titleModifier.then(Modifier.padding(start = 8.dp)),
+        )
+      } else {
+        Text(
+          title,
+          style =
             if (onBackClick == null) {
-              Modifier.padding(start = 8.dp)
+              MaterialTheme.typography.headlineMediumEmphasized
             } else {
-              Modifier
+              MaterialTheme.typography.headlineSmall
             },
-          ),
-      )
+          fontWeight = FontWeight.ExtraBold,
+          color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier =
+            titleModifier.then(
+              if (onBackClick == null) {
+                Modifier.padding(start = 8.dp)
+              } else {
+                Modifier
+              },
+            ),
+        )
+      }
     },
     navigationIcon = {
       if (onBackClick != null) {
@@ -319,11 +345,7 @@ private fun SelectionTopBar(
 
   TopAppBar(
     colors = TopAppBarDefaults.topAppBarColors(
-      containerColor = if (MaterialTheme.colorScheme.background == Color.Black) {
-        Color.Black
-      } else {
-        MaterialTheme.colorScheme.surfaceContainer
-      },
+      containerColor = MaterialTheme.colorScheme.background,
     ),
     title = {
       Row(

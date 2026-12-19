@@ -1,6 +1,8 @@
 package app.marlboroadvance.mpvex.ui.browser.cards
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,11 +73,28 @@ fun FolderCard(
   Card(
     modifier = modifier
       .fillMaxWidth()
+      .padding(horizontal = if (isGridMode) 4.dp else 12.dp, vertical = if (isGridMode) 4.dp else 5.dp)
+      .clip(RoundedCornerShape(20.dp))
       .combinedClickable(
         onClick = onClick,
         onLongClick = onLongClick,
       ),
-    colors = CardDefaults. cardColors(containerColor = Color. Transparent),
+    shape = RoundedCornerShape(20.dp),
+    colors = CardDefaults.cardColors(
+      containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+      } else {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.90f)
+      },
+    ),
+    border = BorderStroke(
+      width = 1.dp,
+      color = if (isSelected) {
+        Color(0xFF38BDF8).copy(alpha = 0.55f)
+      } else {
+        Color.White.copy(alpha = 0.08f)
+      },
+    ),
   ) {
     if (isGridMode) {
       // GRID LAYOUT - Vertical arrangement
@@ -199,9 +219,13 @@ fun FolderCard(
         Box(
           modifier =
             Modifier
-              .size(64.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+              .size(56.dp)
+              .clip(RoundedCornerShape(16.dp))
+              .background(
+                Brush.linearGradient(
+                  listOf(Color(0xFF38BDF8), Color(0xFF818CF8)),
+                ),
+              )
               .combinedClickable(
                 onClick = onThumbClick,
                 onLongClick = onLongClick,
@@ -211,8 +235,8 @@ fun FolderCard(
           Icon(
             customIcon ?: Icons.Filled.Folder,
             contentDescription = "Folder",
-            modifier = Modifier.size(48.dp),
-            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(30.dp),
+            tint = Color.White,
           )
 
           // Show new video count badge if folder contains new videos
@@ -222,21 +246,20 @@ fun FolderCard(
                 Modifier
                   .align(Alignment.TopEnd)
                   .padding(4.dp)
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(Color(0xFFD32F2F)) // Warning red color
-                  .padding(horizontal = 6.dp, vertical = 2.dp),
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(Color(0xFF1F1606).copy(alpha = 0.92f))
+                  .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                  .padding(horizontal = 5.dp, vertical = 1.dp),
             ) {
               Text(
-              	text = newVideoCount.toString(),
+                text = newVideoCount.toString(),
                 style = MaterialTheme.typography.labelSmall.copy(
                   fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White,
+                color = Color(0xFFFCD34D),
               )
             }
           }
-
-
         }
         Spacer(modifier = Modifier.width(16.dp))
         Column(

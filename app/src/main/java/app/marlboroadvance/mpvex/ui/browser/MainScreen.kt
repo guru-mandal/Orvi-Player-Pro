@@ -12,8 +12,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -22,10 +25,14 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -135,54 +142,71 @@ object MainScreen : Screen {
             targetOffsetY = { fullHeight -> fullHeight }
           )
         ) {
-          NavigationBar(
+          Surface(
             modifier = Modifier
-              .clip(
-                RoundedCornerShape(
-                  topStart = 28.dp,
-                  topEnd = 28.dp,
-                  bottomStart = 0.dp,
-                  bottomEnd = 0.dp
-                )
-              )
+              .navigationBarsPadding()
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+            shadowElevation = 14.dp,
+            tonalElevation = 4.dp,
           ) {
-            NavigationBarItem(
-              icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-              label = { Text("Home") },
-              selected = selectedTab == 0,
-              onClick = { selectedTab = 0 }
+            val navColors = NavigationBarItemDefaults.colors(
+              selectedIconColor = MaterialTheme.colorScheme.primary,
+              selectedTextColor = MaterialTheme.colorScheme.primary,
+              indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+              unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            NavigationBarItem(
-              icon = { Icon(Icons.Filled.MusicNote, contentDescription = "Music") },
-              label = { Text("Music") },
-              selected = selectedTab == 1,
-              onClick = { selectedTab = 1 }
-            )
-            NavigationBarItem(
-              icon = { Icon(Icons.Filled.History, contentDescription = "Recents") },
-              label = { Text("Recents") },
-              selected = selectedTab == 2,
-              onClick = { selectedTab = 2 }
-            )
-            NavigationBarItem(
-              icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = "Playlists") },
-              label = { Text("Playlists") },
-              selected = selectedTab == 3,
-              onClick = { selectedTab = 3 }
-            )
-            NavigationBarItem(
-              icon = { Icon(Icons.Filled.Language, contentDescription = "Network") },
-              label = { Text("Network") },
-              selected = selectedTab == 4,
-              onClick = { selectedTab = 4 }
-            )
+            NavigationBar(
+              containerColor = Color.Transparent,
+              tonalElevation = 0.dp,
+              modifier = Modifier.clip(RoundedCornerShape(32.dp)),
+            ) {
+              NavigationBarItem(
+                icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                label = { Text("Home") },
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                colors = navColors,
+              )
+              NavigationBarItem(
+                icon = { Icon(Icons.Filled.MusicNote, contentDescription = "Music") },
+                label = { Text("Music") },
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                colors = navColors,
+              )
+              NavigationBarItem(
+                icon = { Icon(Icons.Filled.History, contentDescription = "Recents") },
+                label = { Text("Recents") },
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                colors = navColors,
+              )
+              NavigationBarItem(
+                icon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = "Playlists") },
+                label = { Text("Playlists") },
+                selected = selectedTab == 3,
+                onClick = { selectedTab = 3 },
+                colors = navColors,
+              )
+              NavigationBarItem(
+                icon = { Icon(Icons.Filled.Language, contentDescription = "Network") },
+                label = { Text("Network") },
+                selected = selectedTab == 4,
+                onClick = { selectedTab = 4 },
+                colors = navColors,
+              )
+            }
           }
         }
       }
     ) { paddingValues ->
       Box(modifier = Modifier.fillMaxSize()) {
-        // Always use 80dp bottom padding regardless of navigation bar visibility
-        val fabBottomPadding = 80.dp
+        // Always use 96dp bottom padding for floating pill dock clearance
+        val fabBottomPadding = 96.dp
 
         AnimatedContent(
           targetState = selectedTab,

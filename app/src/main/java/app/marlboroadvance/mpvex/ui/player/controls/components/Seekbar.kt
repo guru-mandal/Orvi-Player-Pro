@@ -212,9 +212,9 @@ fun SeekbarWithTimers(
               .align(Alignment.TopStart)
               .offset { IntOffset(clampedX, yOffset) },
           shape = RoundedCornerShape(10.dp),
-          color = Color.Black.copy(alpha = 0.86f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-          shadowElevation = 8.dp,
+          color = Color(0xFF060A14).copy(alpha = 0.90f),
+          border = BorderStroke(1.25.dp, Color(0xFF38BDF8).copy(alpha = 0.80f)),
+          shadowElevation = 10.dp,
         ) {
           Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -801,12 +801,49 @@ fun StandardSeekbar(
                     }
                 }
                 
+                fun drawSegmentBrush(startX: Float, endX: Float, brush: Brush) {
+                    if (endX - startX < 0.5f) return
+                    val path = Path()
+                    val isOuterLeft = startX <= 0.5f
+                    val isInnerLeft = kotlin.math.abs(startX - thumbGapEnd) < 0.5f
+                    val cornerRadiusLeft = when {
+                        isOuterLeft -> androidx.compose.ui.geometry.CornerRadius(outerRadius)
+                        isInnerLeft -> androidx.compose.ui.geometry.CornerRadius(innerRadius)
+                        else -> androidx.compose.ui.geometry.CornerRadius.Zero
+                    }
+                    val isOuterRight = endX >= size.width - 0.5f
+                    val isInnerRight = kotlin.math.abs(endX - thumbGapStart) < 0.5f
+                    val cornerRadiusRight = when {
+                        isOuterRight -> androidx.compose.ui.geometry.CornerRadius(outerRadius)
+                        isInnerRight -> androidx.compose.ui.geometry.CornerRadius(innerRadius)
+                        else -> androidx.compose.ui.geometry.CornerRadius.Zero
+                    }
+                    path.addRoundRect(
+                        androidx.compose.ui.geometry.RoundRect(
+                            left = startX,
+                            top = 0f,
+                            right = endX,
+                            bottom = trackHeight,
+                            topLeftCornerRadius = cornerRadiusLeft,
+                            bottomLeftCornerRadius = cornerRadiusLeft,
+                            topRightCornerRadius = cornerRadiusRight,
+                            bottomRightCornerRadius = cornerRadiusRight,
+                        ),
+                    )
+                    drawPath(path, brush)
+                }
+
                 // 1. Unplayed Background
-                drawRangeWithGaps(thumbGapEnd, size.width, chapterGaps, primaryColor.copy(alpha = disabledAlpha))
+                drawRangeWithGaps(thumbGapEnd, size.width, chapterGaps, Color.White.copy(alpha = 0.24f))
                 
-                // 2. Played
+                // 2. Played (Aurora Cyan -> Violet gradient)
                 if (thumbGapStart > 0) {
-                    drawRangeWithGaps(0f, thumbGapStart, chapterGaps, primaryColor)
+                    val playedBrush = Brush.horizontalGradient(
+                        colors = listOf(Color(0xFF38BDF8), Color(0xFF818CF8)),
+                        startX = 0f,
+                        endX = thumbGapStart.coerceAtLeast(1f),
+                    )
+                    drawSegmentBrush(0f, thumbGapStart, playedBrush)
                 }
 
                 // 3. A-B Loop Indicators

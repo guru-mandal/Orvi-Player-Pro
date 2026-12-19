@@ -1,6 +1,7 @@
 <!-- Modified for Orvi Player Pro (2026-12-19). -->
 <resources>
   <string name="app_name" translatable="false">Orvi Player Pro</string>
+  <string name="theme_aurora_obsidian" translatable="false">Aurora Obsidian</string>
   <string name="generic_reset">Reset</string>
   <string name="generic_share">Share</string>
   <string name="generic_confirm">Confirm</string>
