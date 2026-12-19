@@ -10,11 +10,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,18 +24,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -93,17 +94,23 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import java.util.Locale
 
+private val MusicBg = Color(0xFF0F1514)
+private val MusicSurface = Color(0xFF1A2221)
+private val MusicSurfaceBorder = Color(0xFF283432)
+private val MusicTeal = Color(0xFF80D5C8)
+private val MusicOnTeal = Color(0xFF0B201D)
+private val MusicMuted = Color(0xFFA7B7B4)
+
 private data class AudioMetadataInfo(
   val artist: String? = null,
   val album: String? = null,
   val artwork: Bitmap? = null,
-  val topColor: Color = Color(0xFF4F3418),
-  val bottomColor: Color = Color(0xFF1A120B),
 )
 
 private data class AudioFormatBadge(
   val codec: String,
-  val details: String,
+  val shortLabel: String,
+  val fullDetails: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,7 +135,6 @@ fun MusicNowPlayingOverlay(
   val audioPreferences = koinInject<AudioPreferences>()
   val shuffleEnabled by viewModel.shuffleEnabled.collectAsState()
   val repeatMode by viewModel.repeatMode.collectAsState()
-  val mpvVolume by MPVLib.propInt["volume"].collectAsState()
   val favorites by audioPreferences.favoriteTracks.collectPrefAsState()
   val slowedEnabled by audioPreferences.slowedEnabled.collectPrefAsState()
   val slowedSpeed by audioPreferences.slowedSpeed.collectPrefAsState()
@@ -160,12 +166,11 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  // Live audio quality badge (e.g., OPUS  151 kbps • 48 kHz • Stereo)
   LaunchedEffect(mediaPath, duration) {
     formatBadge = withContext(Dispatchers.IO) { readAudioFormatBadge() }
   }
 
-  // Keep Slowed + Reverb audio FX applied when switching tracks
+  // Keep Slowed + Reverb FX applied seamlessly across track switches
   LaunchedEffect(mediaPath, slowedEnabled, slowedSpeed, slowedReverb, slowedBass, slowedKeepPitch) {
     if (slowedEnabled) {
       MPVLib.setPropertyFloat("speed", slowedSpeed)
@@ -191,140 +196,126 @@ fun MusicNowPlayingOverlay(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(
-        Brush.verticalGradient(
-          colors = listOf(
-            metadata.topColor,
-            metadata.bottomColor.copy(alpha = 0.96f),
-            Color(0xFF0A0A0C),
-          ),
-        ),
-      ),
+      .background(MusicBg),
   ) {
-    // Full-bleed upper album artwork smoothly fading into ambient backdrop (OrviTune look)
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(430.dp)
-        .align(Alignment.TopCenter),
-    ) {
-      val art = metadata.artwork
-      if (art != null) {
-        Image(
-          bitmap = art.asImageBitmap(),
-          contentDescription = "Album Art",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-        )
-      } else {
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(
-              Brush.linearGradient(
-                listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5), Color(0xFF1E1B4B)),
-              ),
-            ),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = Icons.Filled.MusicNote,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(110.dp),
-          )
-        }
-      }
-      // Smooth bottom fade into ambient backdrop
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              0.0f to Color.Black.copy(alpha = 0.30f),
-              0.50f to Color.Transparent,
-              0.78f to metadata.topColor.copy(alpha = 0.72f),
-              1.0f to metadata.bottomColor,
-            ),
-          ),
-      )
-
-      // Top grab handle pill
-      Box(
-        modifier = Modifier
-          .statusBarsPadding()
-          .padding(top = 8.dp)
-          .size(width = 36.dp, height = 4.dp)
-          .clip(RoundedCornerShape(50))
-          .background(Color.White.copy(alpha = 0.55f))
-          .align(Alignment.TopCenter)
-          .clickable { onBackPress() },
-      )
-    }
-
-    // Foreground Player Controls Column
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
         .navigationBarsPadding()
-        .padding(horizontal = 24.dp, vertical = 12.dp),
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 20.dp, vertical = 12.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Bottom,
+      verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      Spacer(modifier = Modifier.weight(1f))
+      // Top Bar: Back · "Music" pill · Equalizer icon · 3-dot Menu
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        IconButton(onClick = onBackPress) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "Back",
+            tint = Color.White,
+          )
+        }
 
-      // Active FX pill (mirrors OrviTune chip above title)
-      if (slowedEnabled) {
         Surface(
-          modifier = Modifier
-            .padding(bottom = 12.dp)
-            .clip(RoundedCornerShape(50))
-            .clickable { showSlowedDialog = true },
           shape = RoundedCornerShape(50),
-          color = Color.White.copy(alpha = 0.14f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+          color = MusicSurface,
+          border = BorderStroke(1.dp, MusicSurfaceBorder),
         ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
+          Text(
+            text = "Music",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+          )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          IconButton(onClick = onOpenAudioSheet) {
             Icon(
-              imageVector = Icons.Filled.MusicNote,
-              contentDescription = null,
+              imageVector = Icons.Filled.GraphicEq,
+              contentDescription = "Equalizer",
               tint = Color.White,
-              modifier = Modifier.size(13.dp),
             )
-            Text(
-              text = slowedLabel,
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.SemiBold,
-              color = Color.White,
+          }
+          IconButton(onClick = { showMenuSheet = true }) {
+            Icon(
+              imageVector = Icons.Filled.MoreVert,
+              contentDescription = "More options",
+              tint = Color.White,
             )
           }
         }
       }
 
-      // Title + Artist + Favorite + More Menu (OrviTune row)
+      Spacer(modifier = Modifier.height(16.dp))
+
+      // Clean rounded-3xl square album artwork card (matches approved preview)
+      Surface(
+        modifier = Modifier
+          .fillMaxWidth(0.84f)
+          .widthIn(max = 360.dp)
+          .aspectRatio(1f),
+        shape = RoundedCornerShape(28.dp),
+        color = MusicSurface,
+        shadowElevation = 10.dp,
+      ) {
+        val art = metadata.artwork
+        if (art != null) {
+          Image(
+            bitmap = art.asImageBitmap(),
+            contentDescription = "Album Art",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+          )
+        } else {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .background(
+                Brush.linearGradient(
+                  listOf(Color(0xFF1F3A37), Color(0xFF162423), Color(0xFF2E261D)),
+                ),
+              ),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.MusicNote,
+              contentDescription = null,
+              tint = MusicTeal.copy(alpha = 0.85f),
+              modifier = Modifier.size(96.dp),
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(28.dp))
+
+      // Song Title + Artist • Album + Heart Favorite button
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .widthIn(max = 520.dp),
+          .widthIn(max = 500.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = mediaTitle.ifBlank { "Audio Track" },
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.basicMarquee(),
           )
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(4.dp))
           val artistLine = listOfNotNull(
             metadata.artist?.takeIf { it.isNotBlank() && it != "<unknown>" },
             metadata.album?.takeIf { it.isNotBlank() && it != "<unknown>" },
@@ -332,16 +323,15 @@ fun MusicNowPlayingOverlay(
           Text(
             text = artistLine,
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.72f),
+            color = MusicMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
 
-        // Heart (Favorite) circle
         Surface(
           modifier = Modifier
-            .size(38.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .clickable {
               val updated = favorites.toMutableSet()
@@ -349,35 +339,15 @@ fun MusicNowPlayingOverlay(
               audioPreferences.favoriteTracks.set(updated)
             },
           shape = CircleShape,
-          color = Color.White.copy(alpha = 0.14f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+          color = MusicSurface,
+          border = BorderStroke(1.dp, MusicSurfaceBorder),
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
               imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
               contentDescription = "Favorite",
               tint = if (isFavorite) Color(0xFFFB7185) else Color.White,
-              modifier = Modifier.size(19.dp),
-            )
-          }
-        }
-
-        // More (...) Menu circle
-        Surface(
-          modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .clickable { showMenuSheet = true },
-          shape = CircleShape,
-          color = Color.White.copy(alpha = 0.14f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Filled.MoreHoriz,
-              contentDescription = "Song menu",
-              tint = Color.White,
-              modifier = Modifier.size(20.dp),
+              modifier = Modifier.size(21.dp),
             )
           }
         }
@@ -385,13 +355,13 @@ fun MusicNowPlayingOverlay(
 
       Spacer(modifier = Modifier.height(18.dp))
 
-      // Clean white seekbar + elapsed / remaining timers
+      // Clean Teal-Mint Seekbar + Elapsed / Remaining timers
       val safeDuration = duration.coerceAtLeast(1f)
       val displayPos = (if (isScrubbing) scrubPosition else position).coerceIn(0f, safeDuration)
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .widthIn(max = 520.dp),
+          .widthIn(max = 500.dp),
       ) {
         Slider(
           value = displayPos,
@@ -406,9 +376,9 @@ fun MusicNowPlayingOverlay(
           },
           valueRange = 0f..safeDuration,
           colors = SliderDefaults.colors(
-            thumbColor = Color.White,
-            activeTrackColor = Color.White,
-            inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+            thumbColor = MusicTeal,
+            activeTrackColor = MusicTeal,
+            inactiveTrackColor = MusicSurfaceBorder,
           ),
           modifier = Modifier.fillMaxWidth(),
         )
@@ -419,165 +389,125 @@ fun MusicNowPlayingOverlay(
           Text(
             text = Utils.prettyTime(displayPos.toInt(), false),
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.72f),
+            color = MusicMuted,
           )
           Text(
             text = Utils.prettyTime((displayPos - safeDuration).toInt(), true),
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.72f),
+            color = MusicMuted,
           )
         }
       }
 
       Spacer(modifier = Modifier.height(18.dp))
 
-      // Main Transport Controls (Previous · Large Play/Pause · Next)
+      // Main Transport Controls: Shuffle · Prev · Teal Squircle Play/Pause · Next · Repeat
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .widthIn(max = 360.dp),
+          .widthIn(max = 460.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        IconButton(onClick = { viewModel.toggleShuffle() }) {
+          Icon(
+            imageVector = Icons.Filled.Shuffle,
+            contentDescription = "Shuffle",
+            tint = if (shuffleEnabled) MusicTeal else Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(24.dp),
+          )
+        }
         IconButton(
           onClick = { viewModel.playPrevious() },
-          modifier = Modifier.size(56.dp),
+          modifier = Modifier.size(48.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.SkipPrevious,
             contentDescription = "Previous",
             tint = Color.White,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(32.dp),
           )
         }
-        IconButton(
-          onClick = { viewModel.pauseUnpause() },
-          modifier = Modifier.size(72.dp),
+        Surface(
+          modifier = Modifier
+            .size(72.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable { viewModel.pauseUnpause() },
+          shape = RoundedCornerShape(22.dp),
+          color = MusicTeal,
         ) {
-          Icon(
-            imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-            contentDescription = if (paused) "Play" else "Pause",
-            tint = Color.White,
-            modifier = Modifier.size(56.dp),
-          )
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+              contentDescription = if (paused) "Play" else "Pause",
+              tint = MusicOnTeal,
+              modifier = Modifier.size(36.dp),
+            )
+          }
         }
         IconButton(
           onClick = { viewModel.playNext() },
-          modifier = Modifier.size(56.dp),
+          modifier = Modifier.size(48.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.SkipNext,
             contentDescription = "Next",
             tint = Color.White,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(32.dp),
+          )
+        }
+        IconButton(onClick = { viewModel.cycleRepeatMode() }) {
+          Icon(
+            imageVector = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+            contentDescription = "Repeat",
+            tint = if (repeatMode != RepeatMode.OFF) MusicTeal else Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(24.dp),
           )
         }
       }
 
-      // Minimize chevron
-      IconButton(onClick = onBackPress, modifier = Modifier.size(32.dp)) {
-        Icon(
-          imageVector = Icons.Filled.KeyboardArrowDown,
-          contentDescription = "Back",
-          tint = Color.White.copy(alpha = 0.55f),
-        )
-      }
+      Spacer(modifier = Modifier.height(22.dp))
 
-      Spacer(modifier = Modifier.height(6.dp))
-
-      // Compact Volume Slider row (OrviTune look)
-      val maxVol = (100 + audioPreferences.volumeBoostCap.get()).coerceAtLeast(100)
-      val curVol = (mpvVolume ?: 100).coerceIn(0, maxVol).toFloat()
+      // Bottom Pill Row: Background · [Audio Quality Badge] · Slowed · Sleep
+      // (10-Band EQ moved cleanly inside the 3-dot Menu sheet)
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .widthIn(max = 520.dp),
+          .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(
-          imageVector = Icons.AutoMirrored.Filled.VolumeDown,
-          contentDescription = null,
-          tint = Color.White.copy(alpha = 0.7f),
-          modifier = Modifier.size(18.dp),
+        MusicPillChip(
+          text = "Background",
+          onClick = { activity?.triggerBackgroundPlayback() },
         )
-        Slider(
-          value = curVol,
-          onValueChange = { MPVLib.setPropertyInt("volume", it.toInt()) },
-          valueRange = 0f..100f.coerceAtLeast(curVol.coerceAtMost(maxVol.toFloat())),
-          colors = SliderDefaults.colors(
-            thumbColor = Color.White,
-            activeTrackColor = Color.White.copy(alpha = 0.85f),
-            inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-          ),
-          modifier = Modifier.weight(1f),
+        MusicPillChip(
+          text = formatBadge?.shortLabel ?: "Audio",
+          accent = formatBadge != null,
+          onClick = { showInfoDialog = true },
         )
-        Icon(
-          imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-          contentDescription = null,
-          tint = Color.White.copy(alpha = 0.7f),
-          modifier = Modifier.size(18.dp),
+        MusicPillChip(
+          text = if (slowedEnabled) "Slowed • On" else "Slowed",
+          accent = slowedEnabled,
+          onClick = { showSlowedDialog = true },
+        )
+        MusicPillChip(
+          text = "Sleep",
+          onClick = onOpenMoreSheet,
         )
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
-
-      // Bottom Audio Quality Badge (e.g., OPUS  151 kbps • 48 kHz • Stereo)
-      val badge = formatBadge
-      if (badge != null) {
-        Surface(
-          modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .clickable { showInfoDialog = true },
-          shape = RoundedCornerShape(50),
-          color = Color.White.copy(alpha = 0.08f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.GraphicEq,
-              contentDescription = null,
-              tint = Color(0xFFFBBF24),
-              modifier = Modifier.size(15.dp),
-            )
-            Surface(
-              shape = RoundedCornerShape(6.dp),
-              color = Color(0xFFFBBF24).copy(alpha = 0.20f),
-            ) {
-              Text(
-                text = badge.codec,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFFDE68A),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-              )
-            }
-            if (badge.details.isNotBlank()) {
-              Text(
-                text = badge.details,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f),
-              )
-            }
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(8.dp))
     }
   }
 
-  // Clean OrviTune-style Song Menu Sheet (NO Download, NO Remove from cache)
+  // OrviTune Menu Sheet (NO Download, NO Remove from cache — includes 10-Band EQ + Slowed + Reverb!)
   if (showMenuSheet) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
       onDismissRequest = { showMenuSheet = false },
       sheetState = sheetState,
-      containerColor = Color(0xFF161312).copy(alpha = 0.96f),
+      containerColor = MusicSurface,
       contentColor = Color.White,
     ) {
       Column(
@@ -586,6 +516,28 @@ fun MusicNowPlayingOverlay(
           .navigationBarsPadding()
           .padding(horizontal = 12.dp, vertical = 6.dp),
       ) {
+        OrviTuneMenuItem(
+          icon = Icons.Filled.GraphicEq,
+          title = "10-Band Equalizer",
+          subtitle = "Presets, preamp & custom bands",
+          onClick = {
+            showMenuSheet = false
+            onOpenAudioSheet()
+          },
+        )
+        OrviTuneMenuItem(
+          icon = Icons.Filled.Tune,
+          title = "Slowed + reverb",
+          subtitle = slowedLabel,
+          onClick = {
+            showMenuSheet = false
+            showSlowedDialog = true
+          },
+        )
+        HorizontalDivider(
+          color = MusicSurfaceBorder,
+          modifier = Modifier.padding(vertical = 4.dp, horizontal = 12.dp),
+        )
         OrviTuneMenuItem(
           icon = Icons.Filled.Shuffle,
           title = "Shuffle",
@@ -616,42 +568,22 @@ fun MusicNowPlayingOverlay(
             activity?.triggerBackgroundPlayback()
           },
         )
-        HorizontalDivider(
-          color = Color.White.copy(alpha = 0.10f),
-          modifier = Modifier.padding(vertical = 4.dp, horizontal = 12.dp),
+        OrviTuneMenuItem(
+          icon = Icons.Outlined.Timer,
+          title = "Sleep timer",
+          subtitle = "Presets or stop at end of track",
+          onClick = {
+            showMenuSheet = false
+            onOpenMoreSheet()
+          },
         )
         OrviTuneMenuItem(
           icon = Icons.Outlined.Info,
           title = "Song info",
+          subtitle = formatBadge?.fullDetails,
           onClick = {
             showMenuSheet = false
             showInfoDialog = true
-          },
-        )
-        OrviTuneMenuItem(
-          icon = Icons.Filled.GraphicEq,
-          title = "Equalizer",
-          subtitle = "10-Band EQ & Presets",
-          onClick = {
-            showMenuSheet = false
-            onOpenAudioSheet()
-          },
-        )
-        OrviTuneMenuItem(
-          icon = Icons.Filled.Tune,
-          title = "Slowed + reverb",
-          subtitle = slowedLabel,
-          onClick = {
-            showMenuSheet = false
-            showSlowedDialog = true
-          },
-        )
-        OrviTuneMenuItem(
-          icon = Icons.Outlined.Timer,
-          title = "Sleep timer",
-          onClick = {
-            showMenuSheet = false
-            onOpenMoreSheet()
           },
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -659,7 +591,7 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  // Slowed + Reverb Dialog (matching OrviTube-Pro MeeTuneSlowed presets & sliders)
+  // Slowed + Reverb Dialog (OrviTune presets & live sliders)
   if (showSlowedDialog) {
     var enabled by remember { mutableStateOf(slowedEnabled) }
     var speed by remember { mutableFloatStateOf(slowedSpeed) }
@@ -769,7 +701,7 @@ fun MusicNowPlayingOverlay(
     )
   }
 
-  // Song Info Dialog
+  // Song Info Dialog (full codec/bitrate/sample rate/channels + path)
   if (showInfoDialog) {
     AlertDialog(
       onDismissRequest = { showInfoDialog = false },
@@ -784,7 +716,7 @@ fun MusicNowPlayingOverlay(
             Text("Album: $it", style = MaterialTheme.typography.bodySmall)
           }
           formatBadge?.let {
-            Text("Format: ${it.codec} • ${it.details}", style = MaterialTheme.typography.bodySmall)
+            Text("Quality: ${it.fullDetails}", style = MaterialTheme.typography.bodySmall)
           }
           mediaPath?.takeIf { it.isNotBlank() }?.let {
             Text("Path: $it", style = MaterialTheme.typography.bodySmall)
@@ -796,6 +728,34 @@ fun MusicNowPlayingOverlay(
           Text("OK")
         }
       },
+    )
+  }
+}
+
+@Composable
+private fun MusicPillChip(
+  text: String,
+  onClick: () -> Unit,
+  accent: Boolean = false,
+) {
+  Surface(
+    modifier = Modifier
+      .clip(RoundedCornerShape(50))
+      .clickable(onClick = onClick),
+    shape = RoundedCornerShape(50),
+    color = if (accent) MusicTeal.copy(alpha = 0.16f) else MusicSurface,
+    border = BorderStroke(
+      1.dp,
+      if (accent) MusicTeal.copy(alpha = 0.55f) else MusicSurfaceBorder,
+    ),
+  ) {
+    Text(
+      text = text,
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.Medium,
+      color = if (accent) MusicTeal else Color.White,
+      maxLines = 1,
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
     )
   }
 }
@@ -819,7 +779,7 @@ private fun OrviTuneMenuItem(
     Icon(
       imageVector = icon,
       contentDescription = null,
-      tint = Color.White.copy(alpha = 0.92f),
+      tint = MusicTeal,
       modifier = Modifier.size(22.dp),
     )
     Column(modifier = Modifier.weight(1f)) {
@@ -832,7 +792,7 @@ private fun OrviTuneMenuItem(
         Text(
           text = subtitle,
           style = MaterialTheme.typography.bodySmall,
-          color = Color.White.copy(alpha = 0.62f),
+          color = MusicMuted,
         )
       }
     }
@@ -848,7 +808,12 @@ private fun readAudioFormatBadge(): AudioFormatBadge? {
     val sampleRate = MPVLib.getPropertyInt("audio-params/samplerate") ?: 0
     val channels = MPVLib.getPropertyInt("audio-params/channel-count") ?: 0
 
-    val parts = buildList {
+    val shortParts = buildList {
+      add(codecRaw)
+      if (bitrateBps > 0) add("${bitrateBps / 1000} kbps")
+    }
+    val fullParts = buildList {
+      add(codecRaw)
       if (bitrateBps > 0) add("${bitrateBps / 1000} kbps")
       if (sampleRate > 0) {
         if (sampleRate % 1000 == 0) add("${sampleRate / 1000} kHz")
@@ -862,7 +827,11 @@ private fun readAudioFormatBadge(): AudioFormatBadge? {
         else -> if (channels > 0) add("$channels ch")
       }
     }
-    AudioFormatBadge(codec = codecRaw, details = parts.joinToString(" • "))
+    AudioFormatBadge(
+      codec = codecRaw,
+      shortLabel = shortParts.joinToString(" • "),
+      fullDetails = fullParts.joinToString(" • "),
+    )
   } catch (_: Exception) {
     null
   }
@@ -884,49 +853,10 @@ private fun extractAudioMetadata(context: Context, path: String): AudioMetadataI
     val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
     val artBytes = retriever.embeddedPicture
     val artwork = artBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-    val (topColor, bottomColor) = if (artwork != null) {
-      sampleAmbientColors(artwork)
-    } else {
-      Color(0xFF152548) to Color(0xFF0A1020)
-    }
-    AudioMetadataInfo(
-      artist = artist,
-      album = album,
-      artwork = artwork,
-      topColor = topColor,
-      bottomColor = bottomColor,
-    )
+    AudioMetadataInfo(artist = artist, album = album, artwork = artwork)
   } catch (_: Exception) {
     AudioMetadataInfo()
   } finally {
     runCatching { retriever.release() }
-  }
-}
-
-private fun sampleAmbientColors(bitmap: Bitmap): Pair<Color, Color> {
-  return try {
-    val small = Bitmap.createScaledBitmap(bitmap, 8, 8, true)
-    var rSum = 0L
-    var gSum = 0L
-    var bSum = 0L
-    var count = 0L
-    for (y in 0 until 8) {
-      for (x in 0 until 8) {
-        val px = small.getPixel(x, y)
-        rSum += (px shr 16) and 0xFF
-        gSum += (px shr 8) and 0xFF
-        bSum += px and 0xFF
-        count++
-      }
-    }
-    small.recycle()
-    val r = (rSum / count).toInt()
-    val g = (gSum / count).toInt()
-    val b = (bSum / count).toInt()
-    val top = Color((r * 0.55f).toInt(), (g * 0.55f).toInt(), (b * 0.55f).toInt())
-    val bottom = Color((r * 0.25f).toInt(), (g * 0.25f).toInt(), (b * 0.25f).toInt())
-    top to bottom
-  } catch (_: Exception) {
-    Color(0xFF4F3418) to Color(0xFF1A120B)
   }
 }

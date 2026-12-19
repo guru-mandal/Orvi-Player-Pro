@@ -7,7 +7,7 @@ on:
       version:
         description: 'Release tag (must match app versionName)'
         required: true
-        default: 'v2.2.0'
+        default: 'v2.3.0'
         type: string
   push:
     tags:
