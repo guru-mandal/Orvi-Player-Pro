@@ -12,6 +12,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -173,7 +179,8 @@ fun MusicNowPlayingOverlay(
   var formatBadge by remember(mediaPath, mediaTitle) { mutableStateOf<AudioFormatBadge?>(null) }
   val outputDevice = rememberAudioOutput(context)
   var previousOutput by remember { mutableStateOf<AudioOutputInfo?>(null) }
-  var showOutput by remember(mediaPath, mediaTitle) { mutableStateOf(false) }
+  // Keep the ten-second device display across track changes, as in OrviTune.
+  var showOutput by remember { mutableStateOf(false) }
   var showMenuSheet by remember { mutableStateOf(false) }
   var showSlowedDialog by remember { mutableStateOf(false) }
   var showInfoDialog by remember { mutableStateOf(false) }
@@ -204,7 +211,7 @@ fun MusicNowPlayingOverlay(
     }
   }
   LaunchedEffect(outputDevice) {
-    if (previousOutput != null && previousOutput != outputDevice) showOutput = true
+    if (previousOutput != outputDevice && (previousOutput != null || outputDevice.external)) showOutput = true
     previousOutput = outputDevice
   }
   LaunchedEffect(showOutput, outputDevice) {
@@ -711,6 +718,7 @@ private data class TransportFrame(
   val y: Float = 0f,
   val alpha: Float = 1f,
   val scale: Float = 1f,
+  val rotation: Float = 0f,
 )
 
 private fun motionPart(t: Float, start: Float, end: Float): Float {
@@ -746,12 +754,31 @@ private fun transportFrame(t: Float, index: Int, direction: Int, distance: Float
   return TransportFrame(x = x, alpha = 1f - fade, scale = motionMix(scale, .55f, fade))
 }
 
+// Same 350 ms morph and icon swap point as the OrviTune Java player.
+private const val PlayMorphSwap = 120f / 350f
+
+private fun playMorphFrame(t: Float): TransportFrame {
+  if (t >= 1f) return TransportFrame()
+  if (t < PlayMorphSwap) {
+    val out = motionPart(t, 0f, PlayMorphSwap)
+    return TransportFrame(alpha = 1f - out, scale = motionMix(1f, .35f, out), rotation = -12f * out)
+  }
+  val enter = motionPart(t, PlayMorphSwap, .79f)
+  val settle = motionPart(t, .79f, 1f)
+  return TransportFrame(
+    alpha = enter,
+    scale = motionMix(.38f, 1.16f, enter) - .16f * settle,
+    rotation = motionMix(12f, -3f, enter) + 3f * settle,
+  )
+}
+
 private fun Modifier.transportMotion(frame: TransportFrame) = graphicsLayer {
   translationX = frame.x
   translationY = frame.y
   alpha = frame.alpha
   scaleX = frame.scale
   scaleY = frame.scale
+  rotationZ = frame.rotation
   clip = false
 }
 
@@ -765,20 +792,26 @@ private fun MusicTransportControls(
 ) {
   var direction by remember { mutableStateOf(0) }
   var sequence by remember { mutableStateOf(0L) }
+  var startedSequence by remember { mutableStateOf(0L) }
+  var oldPaused by remember { mutableStateOf(paused) }
   val progress = remember { Animatable(1f) }
   LaunchedEffect(sequence) {
     if (sequence != 0L) {
+      val duration = if (direction == 0) 350 else 1200
       progress.snapTo(0f)
-      progress.animateTo(1f, animationSpec = tween(1200, easing = LinearEasing))
+      startedSequence = sequence
+      progress.animateTo(1f, animationSpec = tween(duration, easing = LinearEasing))
     }
   }
   BoxWithConstraints(modifier = modifier.height(80.dp)) {
     val density = LocalDensity.current
     val distance = with(density) { (maxWidth / 3).toPx() }
     val dp = density.density
-    val t = progress.value
+    val t = if (sequence != startedSequence) 0f else progress.value
     val previous = transportFrame(t, 0, direction, distance, dp)
-    val play = transportFrame(t, 1, direction, distance, dp)
+    val morphing = direction == 0 && sequence != 0L && t < 1f
+    val play = if (morphing) playMorphFrame(t) else transportFrame(t, 1, direction, distance, dp)
+    val shownPaused = if (morphing && t < PlayMorphSwap) oldPaused else paused
     val next = transportFrame(t, 2, direction, distance, dp)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -800,13 +833,18 @@ private fun MusicTransportControls(
           modifier = Modifier.transportMotion(play)
             .size(72.dp)
             .clip(RoundedCornerShape(22.dp))
-            .clickable(enabled = play.alpha > .6f, onClick = onPlayPause),
+            .clickable(enabled = play.alpha > .6f) {
+              oldPaused = paused
+              direction = 0
+              sequence++
+              onPlayPause()
+            },
           shape = RoundedCornerShape(22.dp),
           color = MusicTeal,
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
-              imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+              imageVector = if (shownPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
               contentDescription = if (paused) "Play" else "Pause",
               tint = MusicOnTeal,
               modifier = Modifier.size(36.dp),
@@ -857,39 +895,58 @@ private fun MusicQualityBadge(
       horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
       MusicQualityBars(playing, accent)
-      if (showOutput) {
-        Text(
-          text = outputDevice.name,
-          fontSize = 11.sp,
-          color = Color.White.copy(alpha = 0.8f),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f, fill = false),
-        )
-      } else {
-        Surface(
-          shape = RoundedCornerShape(8.dp),
-          color = accent.copy(alpha = 0.18f),
-          border = BorderStroke(0.75.dp, accent.copy(alpha = 0.5f)),
-        ) {
+      val shift = with(LocalDensity.current) { 6.dp.roundToPx() }
+      // Device name (including route changes) slides into the pill, then the
+      // format returns automatically after ten seconds without affecting playback.
+      AnimatedContent(
+        targetState = if (showOutput) outputDevice.name else null,
+        modifier = Modifier.weight(1f, fill = false),
+        transitionSpec = {
+          (fadeIn(tween(220, delayMillis = 80)) +
+            slideInVertically(tween(220, delayMillis = 80)) { shift }) togetherWith
+            (fadeOut(tween(160)) + slideOutVertically(tween(160)) { -shift })
+        },
+        contentAlignment = Alignment.Center,
+        label = "Audio quality or output device",
+      ) { deviceName ->
+        if (deviceName != null) {
           Text(
-            text = format?.codec ?: "AUDIO",
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.9.sp,
+            text = deviceName,
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.8f),
             maxLines = 1,
-            color = Color.White.copy(alpha = 0.9f),
+            overflow = TextOverflow.Ellipsis,
           )
+        } else {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+          ) {
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = accent.copy(alpha = 0.18f),
+              border = BorderStroke(0.75.dp, accent.copy(alpha = 0.5f)),
+            ) {
+              Text(
+                text = format?.codec ?: "AUDIO",
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.9.sp,
+                maxLines = 1,
+                color = Color.White.copy(alpha = 0.9f),
+              )
+            }
+            Text(
+              text = format?.specs?.takeIf { it.isNotBlank() } ?: "Format unavailable",
+              fontSize = 11.sp,
+              color = Color.White.copy(alpha = 0.72f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false),
+            )
+          }
         }
-        Text(
-          text = format?.specs?.takeIf { it.isNotBlank() } ?: "Format unavailable",
-          fontSize = 11.sp,
-          color = Color.White.copy(alpha = 0.72f),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f, fill = false),
-        )
       }
       if (outputDevice.external) {
         Icon(Icons.Filled.Headset, contentDescription = "External audio output", tint = Color.White,
