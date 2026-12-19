@@ -19,6 +19,16 @@ class AudioPreferences(
   val eqPreampDb = preferenceStore.getFloat("audio_eq_preamp_db", 0f)
   val eqBands = preferenceStore.getString("audio_eq_bands", "0,0,0,0,0,0,0,0,0,0")
 
+  // OrviTune Slowed + Reverb FX (mirrors OrviTube-Pro MeeTuneSlowed)
+  val slowedEnabled = preferenceStore.getBoolean("audio_slowed_enabled", false)
+  val slowedSpeed = preferenceStore.getFloat("audio_slowed_speed", 0.85f)
+  val slowedReverb = preferenceStore.getFloat("audio_slowed_reverb", 0.4f)
+  val slowedBass = preferenceStore.getFloat("audio_slowed_bass", 0.2f)
+  val slowedKeepPitch = preferenceStore.getBoolean("audio_slowed_keep_pitch", false)
+
+  // Favorites for Music tracks (file paths)
+  val favoriteTracks = preferenceStore.getStringSet("audio_favorite_tracks", emptySet())
+
   fun getEqBandGains(): List<Float> {
     val parsed = eqBands.get().split(",").mapNotNull { it.trim().toFloatOrNull() }
     return List(EQ_FREQUENCIES.size) { index ->
@@ -45,6 +55,9 @@ class AudioPreferences(
     eqPreset: AudioEqualizerPreset = audioEqualizerPreset.get(),
     preampDb: Float = eqPreampDb.get(),
     bandGains: List<Float> = getEqBandGains(),
+    includeSlowedFx: Boolean = slowedEnabled.get(),
+    reverbAmount: Float = slowedReverb.get(),
+    bassAmount: Float = slowedBass.get(),
   ): String {
     val filters = mutableListOf<String>()
     if (channels == AudioChannels.ReverseStereo) {
@@ -66,6 +79,20 @@ class AudioPreferences(
       }
     } else if (eqPreset.filter.isNotEmpty()) {
       lavfiParts.add(eqPreset.filter)
+    }
+    if (includeSlowedFx) {
+      if (bassAmount > 0.02f) {
+        val bassGain = bassAmount * 10f
+        lavfiParts.add("bass=g=${String.format(java.util.Locale.US, "%.1f", bassGain)}:f=110:w=0.6")
+      }
+      if (reverbAmount > 0.02f) {
+        val decay = (0.25f + reverbAmount * 0.55f).coerceIn(0.2f, 0.85f)
+        val outGain = (0.75f + reverbAmount * 0.15f).coerceIn(0.7f, 0.9f)
+        val delayMs = (45 + (reverbAmount * 60).toInt()).coerceIn(40, 120)
+        lavfiParts.add(
+          "aecho=0.8:${String.format(java.util.Locale.US, "%.2f", outGain)}:$delayMs:${String.format(java.util.Locale.US, "%.2f", decay)}",
+        )
+      }
     }
     if (lavfiParts.isNotEmpty()) {
       filters.add("lavfi=[${lavfiParts.joinToString(",")}]")
