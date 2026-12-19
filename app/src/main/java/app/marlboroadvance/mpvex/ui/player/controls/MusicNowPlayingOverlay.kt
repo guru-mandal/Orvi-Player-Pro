@@ -215,7 +215,7 @@ fun MusicNowPlayingOverlay(
     showOutput = previousOutput != outputDevice && (previousOutput != null || outputDevice.external)
     previousOutput = outputDevice
     while (isActive) {
-      delay(10_000)
+      delay(5_000)
       showOutput = !showOutput
     }
   }
@@ -864,7 +864,7 @@ private fun MusicQualityBadge(
       MusicQualityBars(playing, accent)
       val shift = with(LocalDensity.current) { 6.dp.roundToPx() }
       // Device name (including route changes) slides into the pill, then the
-      // format and route alternate every ten seconds without affecting playback.
+      // format and route alternate every five seconds without affecting playback.
       AnimatedContent(
         targetState = if (showOutput) outputDevice.name else null,
         modifier = Modifier.weight(1f, fill = false),
