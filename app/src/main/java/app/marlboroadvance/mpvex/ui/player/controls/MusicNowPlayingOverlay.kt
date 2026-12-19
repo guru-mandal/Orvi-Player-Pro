@@ -4,10 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -22,10 +27,10 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +79,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -89,10 +95,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -161,9 +169,10 @@ fun MusicNowPlayingOverlay(
   val slowedBass by audioPreferences.slowedBass.collectPrefAsState()
   val slowedKeepPitch by audioPreferences.slowedKeepPitch.collectPrefAsState()
 
-  var metadata by remember { mutableStateOf(AudioMetadataInfo()) }
+  var metadata by remember(mediaPath) { mutableStateOf(AudioMetadataInfo()) }
   var formatBadge by remember(mediaPath, mediaTitle) { mutableStateOf<AudioFormatBadge?>(null) }
-  var outputDevice by remember { mutableStateOf<String?>(null) }
+  val outputDevice = rememberAudioOutput(context)
+  var previousOutput by remember { mutableStateOf<AudioOutputInfo?>(null) }
   var showOutput by remember(mediaPath, mediaTitle) { mutableStateOf(false) }
   var showMenuSheet by remember { mutableStateOf(false) }
   var showSlowedDialog by remember { mutableStateOf(false) }
@@ -190,15 +199,15 @@ fun MusicNowPlayingOverlay(
   // MPV may publish audio parameters after the file is opened or when the track changes.
   LaunchedEffect(mediaPath, mediaTitle) {
     while (isActive) {
-      val (format, output) = withContext(Dispatchers.IO) {
-        readAudioFormatBadge() to readAudioOutput(context)
-      }
-      formatBadge = format
-      outputDevice = output
+      formatBadge = withContext(Dispatchers.IO) { readAudioFormatBadge() }
       delay(1000)
     }
   }
-  LaunchedEffect(showOutput) {
+  LaunchedEffect(outputDevice) {
+    if (previousOutput != null && previousOutput != outputDevice) showOutput = true
+    previousOutput = outputDevice
+  }
+  LaunchedEffect(showOutput, outputDevice) {
     if (showOutput) {
       delay(10_000)
       showOutput = false
@@ -228,11 +237,35 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  Box(
+  BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
       .background(MusicBg),
   ) {
+    val artworkHeight = (maxHeight * 0.39f).coerceIn(140.dp, 420.dp)
+    val art = metadata.artwork
+    if (art != null) {
+      // Edge-to-edge art behind the entire screen; shading keeps controls legible.
+      Image(
+        bitmap = art.asImageBitmap(),
+        contentDescription = "Album artwork",
+        contentScale = ContentScale.Crop,
+        alignment = Alignment.TopCenter,
+        modifier = Modifier.matchParentSize(),
+      )
+      Box(
+        Modifier.matchParentSize().background(
+          Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = 0.23f),
+            0.12f to Color.Transparent,
+            0.34f to Color.Black.copy(alpha = 0.10f),
+            0.55f to MusicBg.copy(alpha = 0.74f),
+            0.78f to MusicBg.copy(alpha = 0.88f),
+            1f to MusicBg.copy(alpha = 0.94f),
+          ),
+        ),
+      )
+    }
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -291,42 +324,18 @@ fun MusicNowPlayingOverlay(
 
       Spacer(modifier = Modifier.height(16.dp))
 
-      // Clean rounded-3xl square album artwork card (matches approved preview)
-      Surface(
-        modifier = Modifier
-          .fillMaxWidth(0.84f)
-          .widthIn(max = 360.dp)
-          .aspectRatio(1f),
-        shape = RoundedCornerShape(28.dp),
-        color = MusicSurface,
-        shadowElevation = 10.dp,
+      // The artwork occupies the screen itself, rather than a rounded thumbnail.
+      Box(
+        modifier = Modifier.fillMaxWidth().height(artworkHeight),
+        contentAlignment = Alignment.Center,
       ) {
-        val art = metadata.artwork
-        if (art != null) {
-          Image(
-            bitmap = art.asImageBitmap(),
-            contentDescription = "Album Art",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+        if (art == null) {
+          Icon(
+            imageVector = Icons.Filled.MusicNote,
+            contentDescription = "No album artwork",
+            tint = MusicTeal.copy(alpha = 0.85f),
+            modifier = Modifier.size(96.dp),
           )
-        } else {
-          Box(
-            modifier = Modifier
-              .fillMaxSize()
-              .background(
-                Brush.linearGradient(
-                  listOf(Color(0xFF1F3A37), Color(0xFF162423), Color(0xFF2E261D)),
-                ),
-              ),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = Icons.Filled.MusicNote,
-              contentDescription = null,
-              tint = MusicTeal.copy(alpha = 0.85f),
-              modifier = Modifier.size(96.dp),
-            )
-          }
         }
       }
 
@@ -452,45 +461,13 @@ fun MusicNowPlayingOverlay(
             modifier = Modifier.size(24.dp),
           )
         }
-        IconButton(
-          onClick = { viewModel.playPrevious() },
-          modifier = Modifier.size(48.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.SkipPrevious,
-            contentDescription = "Previous",
-            tint = Color.White,
-            modifier = Modifier.size(32.dp),
-          )
-        }
-        Surface(
-          modifier = Modifier
-            .size(72.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable { viewModel.pauseUnpause() },
-          shape = RoundedCornerShape(22.dp),
-          color = MusicTeal,
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-              contentDescription = if (paused) "Play" else "Pause",
-              tint = MusicOnTeal,
-              modifier = Modifier.size(36.dp),
-            )
-          }
-        }
-        IconButton(
-          onClick = { viewModel.playNext() },
-          modifier = Modifier.size(48.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.SkipNext,
-            contentDescription = "Next",
-            tint = Color.White,
-            modifier = Modifier.size(32.dp),
-          )
-        }
+        MusicTransportControls(
+          paused = paused,
+          onPrevious = { viewModel.playPrevious() },
+          onNext = { viewModel.playNext() },
+          onPlayPause = { viewModel.pauseUnpause() },
+          modifier = Modifier.weight(1f),
+        )
         IconButton(onClick = { viewModel.cycleRepeatMode() }) {
           Icon(
             imageVector = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
@@ -728,13 +705,140 @@ fun MusicNowPlayingOverlay(
   }
 }
 
+/** Match OrviTune's approved 1.2-second gather, directional skip, and group reveal. */
+private data class TransportFrame(
+  val x: Float = 0f,
+  val y: Float = 0f,
+  val alpha: Float = 1f,
+  val scale: Float = 1f,
+)
+
+private fun motionPart(t: Float, start: Float, end: Float): Float {
+  val x = ((t - start) / (end - start)).coerceIn(0f, 1f)
+  return x * x * (3f - 2f * x)
+}
+
+private fun motionMix(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+private fun transportFrame(t: Float, index: Int, direction: Int, distance: Float, dp: Float): TransportFrame {
+  if (direction == 0 || t >= 1f) return TransportFrame()
+  if (t >= .69f) {
+    val reveal = motionPart(t, .69f, .89f)
+    val settle = motionPart(t, .89f, 1f)
+    return TransportFrame(
+      y = motionMix(13f * dp, -3f * dp, reveal) * (1f - settle),
+      alpha = reveal,
+      scale = motionMix(.52f, 1.12f, reveal) - .12f * settle,
+    )
+  }
+  val gather = (1 - index) * distance
+  val selected = if (direction > 0) 2 else 0
+  if (index != selected) {
+    val collapse = motionPart(t, 0f, .24f)
+    return TransportFrame(x = gather * collapse, alpha = 1f - collapse,
+      scale = motionMix(1f, .2f, collapse))
+  }
+  val enter = motionPart(t, 0f, .25f)
+  val exit = motionPart(t, .39f, .58f)
+  val fade = motionPart(t, .58f, .65f)
+  val x = motionMix(gather * enter, direction * 12f * dp, exit) + direction * 8f * dp * fade
+  val scale = motionMix(1f + .48f * enter, 1.05f, exit)
+  return TransportFrame(x = x, alpha = 1f - fade, scale = motionMix(scale, .55f, fade))
+}
+
+private fun Modifier.transportMotion(frame: TransportFrame) = graphicsLayer {
+  translationX = frame.x
+  translationY = frame.y
+  alpha = frame.alpha
+  scaleX = frame.scale
+  scaleY = frame.scale
+  clip = false
+}
+
+@Composable
+private fun MusicTransportControls(
+  paused: Boolean,
+  onPrevious: () -> Unit,
+  onNext: () -> Unit,
+  onPlayPause: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var direction by remember { mutableStateOf(0) }
+  var sequence by remember { mutableStateOf(0L) }
+  val progress = remember { Animatable(1f) }
+  LaunchedEffect(sequence) {
+    if (sequence != 0L) {
+      progress.snapTo(0f)
+      progress.animateTo(1f, animationSpec = tween(1200, easing = LinearEasing))
+    }
+  }
+  BoxWithConstraints(modifier = modifier.height(80.dp)) {
+    val density = LocalDensity.current
+    val distance = with(density) { (maxWidth / 3).toPx() }
+    val dp = density.density
+    val t = progress.value
+    val previous = transportFrame(t, 0, direction, distance, dp)
+    val play = transportFrame(t, 1, direction, distance, dp)
+    val next = transportFrame(t, 2, direction, distance, dp)
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        IconButton(
+          onClick = {
+            direction = -1
+            sequence++
+            onPrevious()
+          },
+          enabled = previous.alpha > .6f,
+          modifier = Modifier.transportMotion(previous).size(48.dp),
+        ) {
+          Icon(Icons.Filled.SkipPrevious, "Previous", tint = Color.White,
+            modifier = Modifier.size(32.dp))
+        }
+      }
+      Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        Surface(
+          modifier = Modifier.transportMotion(play)
+            .size(72.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(enabled = play.alpha > .6f, onClick = onPlayPause),
+          shape = RoundedCornerShape(22.dp),
+          color = MusicTeal,
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+              contentDescription = if (paused) "Play" else "Pause",
+              tint = MusicOnTeal,
+              modifier = Modifier.size(36.dp),
+            )
+          }
+        }
+      }
+      Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        IconButton(
+          onClick = {
+            direction = 1
+            sequence++
+            onNext()
+          },
+          enabled = next.alpha > .6f,
+          modifier = Modifier.transportMotion(next).size(48.dp),
+        ) {
+          Icon(Icons.Filled.SkipNext, "Next", tint = Color.White,
+            modifier = Modifier.size(32.dp))
+        }
+      }
+    }
+  }
+}
+
 /** Live audio quality pill using MPV stream parameters. */
 @Composable
 private fun MusicQualityBadge(
   format: AudioFormatBadge?,
   playing: Boolean,
   accent: Color,
-  outputDevice: String?,
+  outputDevice: AudioOutputInfo,
   showOutput: Boolean,
   onClick: () -> Unit,
 ) {
@@ -755,7 +859,7 @@ private fun MusicQualityBadge(
       MusicQualityBars(playing, accent)
       if (showOutput) {
         Text(
-          text = outputDevice ?: "Phone speaker",
+          text = outputDevice.name,
           fontSize = 11.sp,
           color = Color.White.copy(alpha = 0.8f),
           maxLines = 1,
@@ -787,7 +891,7 @@ private fun MusicQualityBadge(
           modifier = Modifier.weight(1f, fill = false),
         )
       }
-      if (outputDevice != null) {
+      if (outputDevice.external) {
         Icon(Icons.Filled.Headset, contentDescription = "External audio output", tint = Color.White,
           modifier = Modifier.size(14.dp))
       }
@@ -958,22 +1062,74 @@ private fun artworkBadgeAccent(artwork: Bitmap?): Color = runCatching {
   if (bins[index] < 4f) MusicTeal else Color(android.graphics.Color.HSVToColor(floatArrayOf(index * 30f + 15f, 0.65f, 1f)))
 }.getOrDefault(MusicTeal)
 
-private fun readAudioOutput(context: Context): String? = runCatching {
-  val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-  val outputs = if (Build.VERSION.SDK_INT >= 33) {
-    audio.getAudioDevicesForAttributes(AudioAttributes.Builder()
-      .setUsage(AudioAttributes.USAGE_MEDIA)
-      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-  } else {
-    audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+private data class AudioOutputInfo(val name: String, val external: Boolean, val id: Int = 0)
+
+@Composable
+private fun rememberAudioOutput(context: Context): AudioOutputInfo {
+  val appContext = context.applicationContext
+  val audio = remember(appContext) { appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+  var output by remember(audio) { mutableStateOf(readAudioOutput(appContext, audio)) }
+  DisposableEffect(audio) {
+    val callback = object : AudioDeviceCallback() {
+      override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+        output = readAudioOutput(appContext, audio)
+      }
+      override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+        output = readAudioOutput(appContext, audio)
+      }
+    }
+    val registered = runCatching {
+      audio.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+    }.isSuccess
+    onDispose {
+      if (registered) runCatching { audio.unregisterAudioDeviceCallback(callback) }
+    }
   }
-  val external = setOf(
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
-    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
-  )
-  outputs.firstOrNull { it.type in external }?.productName?.toString()
-}.getOrNull()
+  // Routing can also change between two already-connected devices.
+  LaunchedEffect(audio) {
+    while (isActive) {
+      output = readAudioOutput(appContext, audio)
+      delay(1000)
+    }
+  }
+  return output
+}
+
+private fun readAudioOutput(context: Context, audio: AudioManager): AudioOutputInfo {
+  val phone = runCatching {
+    Settings.Global.getString(context.contentResolver, "device_name")
+  }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL.takeIf { it.isNotBlank() } ?: "This phone"
+  val fallback = AudioOutputInfo(phone, false)
+  return runCatching {
+    val routed = if (Build.VERSION.SDK_INT >= 33) {
+      audio.getAudioDevicesForAttributes(AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+    } else emptyList()
+    val outputs = routed.ifEmpty { audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }
+    val priority = listOf(
+      AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+      AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_USB_HEADSET,
+      AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+      AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_HEARING_AID,
+      AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC,
+      AudioDeviceInfo.TYPE_HDMI_EARC, AudioDeviceInfo.TYPE_LINE_ANALOG,
+    )
+    val device = priority.firstNotNullOfOrNull { type -> outputs.firstOrNull { it.type == type } }
+    if (device == null) fallback else {
+      val name = device.productName?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        ?: when (device.type) {
+          AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+          AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth audio"
+          AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> "USB audio"
+          AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC,
+          AudioDeviceInfo.TYPE_HDMI_EARC -> "HDMI audio"
+          else -> "External audio"
+        }
+      AudioOutputInfo(name, true, device.id)
+    }
+  }.getOrDefault(fallback)
+}
 
 private fun extractAudioMetadata(context: Context, path: String): AudioMetadataInfo {
   val isNetwork = listOf("http://", "https://", "rtsp://", "rtmp://", "smb://", "ftp://", "dav://", "davs://")
