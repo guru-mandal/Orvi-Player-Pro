@@ -34,14 +34,10 @@ Download signed APKs from the [Orvi Player Pro releases page](https://github.com
 
 ## Showcase
 
-<div class="image-row" align="center">
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/player.png" width="98%" alt="Orvi Player Pro Video Player" />
-</div>
-
-<div class="image-row" align="center">
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/folderscreen.png" width="31%" alt="Orvi Player Pro Folders" />
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/videoscreen.png" width="31%" alt="Orvi Player Pro Video List" />
-  <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/about.png" width="31%" alt="Orvi Player Pro About" />
+<div align="center">
+  <img src="docs/screenshots/home.webp" width="31%" alt="Orvi Player Pro Home" />
+  <img src="docs/screenshots/music-player.webp" width="31%" alt="Orvi Player Pro Fullscreen Music Player" />
+  <img src="docs/screenshots/about.webp" width="31%" alt="Orvi Player Pro About v2.6.2" />
 </div>
 
 ---
