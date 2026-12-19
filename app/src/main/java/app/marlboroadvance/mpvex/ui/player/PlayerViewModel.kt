@@ -228,6 +228,7 @@ class PlayerViewModel(
   private var timerJob: Job? = null
   private val _remainingTime = MutableStateFlow(0)
   val remainingTime: StateFlow<Int> = _remainingTime.asStateFlow()
+  val stopAtEndOfVideo = MutableStateFlow(false)
 
   // Media title for subtitle association
   var currentMediaTitle: String = ""
@@ -353,6 +354,12 @@ class PlayerViewModel(
 
   fun startTimer(seconds: Int) {
     timerJob?.cancel()
+    if (seconds == -1) {
+      _remainingTime.value = -1
+      stopAtEndOfVideo.value = true
+      return
+    }
+    stopAtEndOfVideo.value = false
     _remainingTime.value = seconds
     if (seconds < 1) return
 

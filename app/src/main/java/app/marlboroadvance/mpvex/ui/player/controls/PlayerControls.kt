@@ -23,8 +23,15 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
+import android.os.BatteryManager
+import android.text.format.DateFormat
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +54,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SkipNext
@@ -65,10 +74,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -127,6 +138,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import org.koin.compose.koinInject
+import java.util.Date
 import kotlin.math.abs
 
 @Suppress("CompositionLocalAllowlist")
@@ -303,6 +315,7 @@ fun PlayerControls(
         val seekbar = createRef()
         val (playerUpdates) = createRefs()
         val upNextOverlay = createRef()
+        val statusHud = createRef()
 
         val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
         val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
@@ -1195,6 +1208,84 @@ fun PlayerControls(
             viewModel = viewModel,
             activity = activity,
           )
+        }
+
+        // Live Clock & Battery HUD
+        val hudContext = LocalContext.current
+        var batteryPct by remember { mutableIntStateOf(-1) }
+        var isCharging by remember { mutableStateOf(false) }
+        var clockText by remember { mutableStateOf(DateFormat.getTimeFormat(hudContext).format(Date())) }
+
+        DisposableEffect(hudContext) {
+          val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+              if (intent == null) return
+              val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+              val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+              if (level >= 0 && scale > 0) {
+                batteryPct = (level * 100) / scale
+              }
+              val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+              isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            }
+          }
+          hudContext.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+          onDispose { runCatching { hudContext.unregisterReceiver(receiver) } }
+        }
+
+        LaunchedEffect(Unit) {
+          while (true) {
+            clockText = DateFormat.getTimeFormat(hudContext).format(Date())
+            delay(15_000L)
+          }
+        }
+
+        AnimatedVisibility(
+          visible = controlsShown && !areControlsLocked,
+          enter = fadeIn(playerControlsEnterAnimationSpec()),
+          exit = fadeOut(playerControlsExitAnimationSpec()),
+          modifier =
+            Modifier.constrainAs(statusHud) {
+              top.linkTo(topRightControls.bottom, 6.dp)
+              end.linkTo(parent.end, spacing.large)
+            },
+        ) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.Black.copy(alpha = 0.55f),
+            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = clockText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+              )
+              if (batteryPct in 0..100) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                  Icon(
+                    imageVector = if (isCharging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd,
+                    contentDescription = null,
+                    tint = if (batteryPct <= 15 && !isCharging) Color(0xFFF87171) else Color.White,
+                    modifier = Modifier.size(14.dp),
+                  )
+                  Text(
+                    text = "$batteryPct%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                  )
+                }
+              }
+            }
+          }
         }
 
         // Auto-Play Next countdown overlay

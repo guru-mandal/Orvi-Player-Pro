@@ -1,0 +1,545 @@
+package app.marlboroadvance.mpvex.ui.browser.audio
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.marlboroadvance.mpvex.presentation.Screen
+import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
+import app.marlboroadvance.mpvex.ui.player.PlayerActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.util.Locale
+
+data class AudioTrackItem(
+  val id: Long,
+  val title: String,
+  val artist: String,
+  val album: String,
+  val durationMs: Long,
+  val sizeBytes: Long,
+  val uri: Uri,
+  val path: String,
+  val dateModified: Long,
+)
+
+private enum class AudioSort(val label: String) {
+  Title("Name"),
+  Recent("Recent"),
+  Duration("Duration"),
+}
+
+@Serializable
+object AudioListScreen : Screen {
+  @OptIn(ExperimentalMaterial3Api::class)
+  @Composable
+  override fun Content() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val bottomPadding = LocalNavigationBarHeight.current
+
+    val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+      Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    var hasPermission by remember {
+      mutableStateOf(
+        ContextCompat.checkSelfPermission(context, requiredPermission) == PackageManager.PERMISSION_GRANTED,
+      )
+    }
+    var tracks by remember { mutableStateOf<List<AudioTrackItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var isSearchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(AudioSort.Recent) }
+
+    val loadTracks: () -> Unit = {
+      if (hasPermission) {
+        scope.launch {
+          isLoading = true
+          tracks = queryDeviceAudio(context)
+          isLoading = false
+        }
+      }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+      hasPermission = granted
+      if (granted) {
+        loadTracks()
+      }
+    }
+
+    LaunchedEffect(hasPermission) {
+      if (hasPermission) {
+        loadTracks()
+      }
+    }
+
+    DisposableEffect(lifecycleOwner, hasPermission) {
+      val observer = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_RESUME && hasPermission) {
+          loadTracks()
+        }
+      }
+      lifecycleOwner.lifecycle.addObserver(observer)
+      onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val visibleTracks = remember(tracks, searchQuery, sortMode) {
+      val q = searchQuery.trim().lowercase(Locale.US)
+      val filtered = if (q.isEmpty()) {
+        tracks
+      } else {
+        tracks.filter {
+          it.title.lowercase(Locale.US).contains(q) ||
+            it.artist.lowercase(Locale.US).contains(q) ||
+            it.album.lowercase(Locale.US).contains(q)
+        }
+      }
+      when (sortMode) {
+        AudioSort.Title -> filtered.sortedBy { it.title.lowercase(Locale.US) }
+        AudioSort.Recent -> filtered.sortedByDescending { it.dateModified }
+        AudioSort.Duration -> filtered.sortedByDescending { it.durationMs }
+      }
+    }
+
+    Scaffold(
+      topBar = {
+        TopAppBar(
+          title = {
+            if (isSearchOpen) {
+              OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search songs, artists...") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            } else {
+              Text(
+                text = "Music",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+          },
+          actions = {
+            if (hasPermission) {
+              IconButton(
+                onClick = {
+                  if (isSearchOpen) {
+                    isSearchOpen = false
+                    searchQuery = ""
+                  } else {
+                    isSearchOpen = true
+                  }
+                },
+              ) {
+                Icon(
+                  imageVector = if (isSearchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                  contentDescription = if (isSearchOpen) "Close search" else "Search audio",
+                )
+              }
+              IconButton(onClick = loadTracks) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh audio")
+              }
+            }
+          },
+        )
+      },
+    ) { padding ->
+      Column(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(padding),
+      ) {
+        if (!hasPermission) {
+          Column(
+            modifier = Modifier
+              .fillMaxSize()
+              .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.MusicNote,
+              contentDescription = null,
+              modifier = Modifier.size(64.dp),
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+              text = "Music & Audio Library",
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+              text = "Allow audio access to browse and play MP3, FLAC, M4A, Opus, WAV and more with full equalizer & background playback.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(onClick = { permissionLauncher.launch(requiredPermission) }) {
+              Text("Grant Audio Access")
+            }
+          }
+        } else {
+          // Sort chips & quick queue controls
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            AudioSort.entries.forEach { mode ->
+              FilterChip(
+                selected = sortMode == mode,
+                onClick = { sortMode = mode },
+                label = { Text(mode.label) },
+              )
+            }
+          }
+
+          if (visibleTracks.isNotEmpty()) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Button(
+                onClick = { launchAudioQueue(context, visibleTracks, 0) },
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Play All (${visibleTracks.size})")
+              }
+              FilledTonalButton(
+                onClick = {
+                  val shuffled = visibleTracks.shuffled()
+                  launchAudioQueue(context, shuffled, 0)
+                },
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Shuffle")
+              }
+            }
+          }
+
+          when {
+            isLoading && tracks.isEmpty() -> {
+              Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+              }
+            }
+            visibleTracks.isEmpty() -> {
+              Column(
+                modifier = Modifier
+                  .fillMaxSize()
+                  .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.MusicNote,
+                  contentDescription = null,
+                  modifier = Modifier.size(56.dp),
+                  tint = MaterialTheme.colorScheme.outline,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                  text = if (searchQuery.isBlank()) "No audio files found" else "No matching tracks",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+            else -> {
+              LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                  start = 16.dp,
+                  end = 16.dp,
+                  top = 4.dp,
+                  bottom = bottomPadding + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                itemsIndexed(visibleTracks, key = { _, item -> item.id }) { index, track ->
+                  AudioTrackCard(
+                    track = track,
+                    onClick = { launchAudioQueue(context, visibleTracks, index) },
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AudioTrackCard(
+  track: AudioTrackItem,
+  onClick: () -> Unit,
+) {
+  Surface(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(16.dp))
+      .clickable(onClick = onClick),
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Box(
+        modifier = Modifier
+          .size(48.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Filled.MusicNote,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onPrimaryContainer,
+          modifier = Modifier.size(24.dp),
+        )
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = track.title,
+          style = MaterialTheme.typography.bodyLarge,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = listOfNotNull(
+            track.artist.takeIf { it.isNotBlank() && it != "<unknown>" },
+            track.album.takeIf { it.isNotBlank() && it != "<unknown>" },
+          ).joinToString(" • ").ifBlank { "Audio" },
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = "${formatDuration(track.durationMs)} • ${formatSize(track.sizeBytes)}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.outline,
+        )
+      }
+      Icon(
+        imageVector = Icons.Filled.PlayArrow,
+        contentDescription = "Play",
+        tint = MaterialTheme.colorScheme.primary,
+      )
+    }
+  }
+}
+
+private fun launchAudioQueue(
+  context: Context,
+  tracks: List<AudioTrackItem>,
+  startIndex: Int,
+) {
+  if (tracks.isEmpty() || startIndex !in tracks.indices) return
+  val selected = tracks[startIndex]
+  // Window queue to max 200 entries to stay well within Android Binder IPC limits
+  val maxWindow = 200
+  val windowStart = if (tracks.size > maxWindow) {
+    (startIndex - maxWindow / 2).coerceIn(0, tracks.size - maxWindow)
+  } else {
+    0
+  }
+  val windowEnd = minOf(windowStart + maxWindow, tracks.size)
+  val windowUris = ArrayList(tracks.subList(windowStart, windowEnd).map { it.uri })
+  val adjustedIndex = startIndex - windowStart
+
+  val intent = Intent(Intent.ACTION_VIEW, selected.uri).apply {
+    setClass(context, PlayerActivity::class.java)
+    putExtra("internal_launch", true)
+    putExtra("file_path", selected.path)
+    putExtra("title", selected.title)
+    putExtra("launch_source", "audio_library")
+    putParcelableArrayListExtra("playlist", windowUris)
+    putExtra("playlist_index", adjustedIndex)
+  }
+  context.startActivity(intent)
+}
+
+private suspend fun queryDeviceAudio(context: Context): List<AudioTrackItem> =
+  withContext(Dispatchers.IO) {
+    val result = mutableListOf<AudioTrackItem>()
+    val projection = arrayOf(
+      MediaStore.Audio.Media._ID,
+      MediaStore.Audio.Media.TITLE,
+      MediaStore.Audio.Media.DISPLAY_NAME,
+      MediaStore.Audio.Media.ARTIST,
+      MediaStore.Audio.Media.ALBUM,
+      MediaStore.Audio.Media.DURATION,
+      MediaStore.Audio.Media.SIZE,
+      MediaStore.Audio.Media.DATA,
+      MediaStore.Audio.Media.DATE_MODIFIED,
+    )
+    val selection = "${MediaStore.Audio.Media.DURATION} > 0"
+    val sortOrder = "${MediaStore.Audio.Media.DATE_MODIFIED} DESC"
+
+    runCatching {
+      context.contentResolver.query(
+        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+        projection,
+        selection,
+        null,
+        sortOrder,
+      )?.use { cursor ->
+        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+        val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+        val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+        val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+        val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+        val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+        val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+        val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+        val modCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+
+        while (cursor.moveToNext()) {
+          val id = cursor.getLong(idCol)
+          val displayName = cursor.getString(nameCol).orEmpty()
+          val rawTitle = cursor.getString(titleCol).orEmpty()
+          val title = rawTitle.ifBlank { displayName.substringBeforeLast('.') }.ifBlank { "Audio" }
+          val artist = cursor.getString(artistCol).orEmpty()
+          val album = cursor.getString(albumCol).orEmpty()
+          val dur = cursor.getLong(durCol)
+          val size = cursor.getLong(sizeCol)
+          val path = cursor.getString(dataCol).orEmpty()
+          val dateMod = cursor.getLong(modCol)
+          val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+
+          result.add(
+            AudioTrackItem(
+              id = id,
+              title = title,
+              artist = artist,
+              album = album,
+              durationMs = dur,
+              sizeBytes = size,
+              uri = contentUri,
+              path = path,
+              dateModified = dateMod,
+            ),
+          )
+        }
+      }
+    }
+    result
+  }
+
+private fun formatDuration(durationMs: Long): String {
+  val totalSec = (durationMs / 1000L).coerceAtLeast(0L)
+  val h = totalSec / 3600
+  val m = (totalSec % 3600) / 60
+  val s = totalSec % 60
+  return if (h > 0) {
+    String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+  } else {
+    String.format(Locale.US, "%d:%02d", m, s)
+  }
+}
+
+private fun formatSize(bytes: Long): String {
+  if (bytes <= 0L) return "0 B"
+  val kb = bytes / 1024.0
+  val mb = kb / 1024.0
+  return when {
+    mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
+    kb >= 1.0 -> String.format(Locale.US, "%.0f KB", kb)
+    else -> "$bytes B"
+  }
+}

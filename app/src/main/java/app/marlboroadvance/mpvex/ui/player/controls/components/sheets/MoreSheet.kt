@@ -116,10 +116,10 @@ val scope = rememberCoroutineScope()
               Icon(imageVector = Icons.Outlined.Timer, contentDescription = null)
               Text(
                 text =
-                  if (remainingTime == 0) {
-                    stringResource(R.string.timer_title)
-                  } else {
-                    stringResource(
+                  when {
+                    remainingTime == 0 -> stringResource(R.string.timer_title)
+                    remainingTime == -1 -> "End of video"
+                    else -> stringResource(
                       R.string.timer_remaining,
                       DateUtils.formatElapsedTime(remainingTime.toLong()),
                     )
@@ -361,8 +361,8 @@ fun TimePickerDialog(
 
         val state =
           rememberTimePickerState(
-            remainingTime / 3600,
-            (remainingTime % 3600) / 60,
+            remainingTime.coerceAtLeast(0) / 3600,
+            (remainingTime.coerceAtLeast(0) % 3600) / 60,
             is24Hour = true,
           )
 
@@ -395,6 +395,15 @@ fun TimePickerDialog(
                         leadingIcon = null,
                     )
                 }
+                FilterChip(
+                    selected = remainingTime == -1,
+                    onClick = {
+                        onTimeSelect(-1)
+                        onDismissRequest()
+                    },
+                    label = { Text("End of video") },
+                    leadingIcon = null,
+                )
             }
         }
 

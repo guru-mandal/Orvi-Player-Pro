@@ -1512,6 +1512,13 @@ class PlayerActivity :
    */
   private fun handleEndOfFile(isEof: Boolean) {
     if (isEof) {
+      // Sleep timer: stop at end of current video/track
+      if (viewModel.stopAtEndOfVideo.value) {
+        viewModel.startTimer(0)
+        viewModel.pause()
+        return
+      }
+
       // Check if we should repeat the current file
       if (viewModel.shouldRepeatCurrentFile()) {
         MPVLib.command("seek", "0", "absolute")
