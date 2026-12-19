@@ -260,6 +260,7 @@ data class VideoListScreen(
               isFirstResume = false
             } else {
               viewModel.refreshPlaybackInfo()
+              viewModel.syncVideosInBackground()
             }
           }
         }

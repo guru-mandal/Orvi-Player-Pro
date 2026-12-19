@@ -62,6 +62,8 @@ object VideoStatCache {
     }
   }
 
+  fun getCachedVideoCount(bucketId: String): Int? = memCache[bucketId]?.videos?.size
+
   fun invalidate(bucketId: String) {
     folderStatTimestamps.remove(bucketId)
     memCache.remove(bucketId)

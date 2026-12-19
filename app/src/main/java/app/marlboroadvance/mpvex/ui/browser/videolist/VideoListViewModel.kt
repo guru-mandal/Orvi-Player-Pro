@@ -160,6 +160,14 @@ class VideoListViewModel(
     }
   }
 
+  /**
+   * Silent background sync of folder videos + playback state without showing a loading spinner.
+   * Ensures newly downloaded/added/deleted files appear immediately on resume.
+   */
+  fun syncVideosInBackground() {
+    loadVideos(isBackgroundRefresh = true)
+  }
+
   private fun loadVideos(isBackgroundRefresh: Boolean = false) {
     // Cancel any previous in-flight load job to prevent race conditions
     loadJob?.cancel()
@@ -172,16 +180,10 @@ class VideoListViewModel(
         val folderFile = File(bucketId)
         val currentFolderMod = if (folderFile.exists()) folderFile.lastModified() else 0L
         val needsMetadata = MetadataRetrieval.isVideoMetadataNeeded(browserPreferences)
-        val isMissingMetadata = needsMetadata && _videos.value.any { it.width > 0 && it.fps == 0f && !it.resolution.contains("@") }
 
-        // Fast stat check: if folder's filesystem lastModified hasn't changed AND metadata is already present,
-        // no files were added, deleted, or renamed. Skip heavy rescan completely!
-        if (isBackgroundRefresh && currentFolderMod > 0L && (currentFolderMod == cachedFolderLastModified || VideoStatCache.isFolderStatUnchanged(bucketId, currentFolderMod)) && _videos.value.isNotEmpty() && !isMissingMetadata) {
-          Log.d(tag, "Folder stat unchanged and metadata complete ($currentFolderMod), skipping rescan")
-          return@launch
-        }
-
-        // Fast query of basic video info from MediaStore (or filesystem fallback)
+        // Always query MediaStore/folder list even when directory lastModified looks unchanged
+        // (on Android FUSE/MediaStore, newly downloaded videos often don't bump folder lastModified).
+        // Per-file metadata reconciliation below still reuses cached metadata for unchanged files.
         var videoList = MediaFileRepository.getVideosInFolder(getApplication(), bucketId)
 
         if (!isActive) return@launch

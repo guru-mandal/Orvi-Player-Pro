@@ -134,9 +134,14 @@ class FolderListViewModel(
         // Save to cache for next app launch (save unfiltered list)
         saveFoldersToCache(_allVideoFolders.value)
 
-        // Preload video cache in background so tapping any folder is instant 0ms
+        // Invalidate stale video cache when folder count changes, otherwise preload for 0ms open
         for (folder in filteredFolders) {
-          app.marlboroadvance.mpvex.repository.VideoStatCache.preload(getApplication(), folder.bucketId)
+          val cachedCount = app.marlboroadvance.mpvex.repository.VideoStatCache.getCachedVideoCount(folder.bucketId)
+          if (cachedCount != null && cachedCount != folder.videoCount) {
+            app.marlboroadvance.mpvex.repository.VideoStatCache.invalidate(folder.bucketId)
+          } else {
+            app.marlboroadvance.mpvex.repository.VideoStatCache.preload(getApplication(), folder.bucketId)
+          }
         }
       }
     }
