@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     
     <uses-feature
         android:name="android.hardware.usb.host"
@@ -47,6 +48,9 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity
@@ -331,5 +335,32 @@
             android:authorities="${applicationId}.networkstreaming"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <receiver
+            android:name=".ui.widget.OrviMiniWidgetProvider"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.orvi.player.pro.widget.PLAY_PAUSE" />
+                <action android:name="app.orvi.player.pro.widget.NEXT" />
+                <action android:name="app.orvi.player.pro.widget.PREV" />
+                <action android:name="app.orvi.player.pro.widget.REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/orvi_mini_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".ui.widget.OrviQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/orvi_player_monochrome"
+            android:label="Orvi Music"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

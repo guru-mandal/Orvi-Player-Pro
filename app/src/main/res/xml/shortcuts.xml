@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutId="shortcut_music"
+        android:shortcutLongLabel="@string/shortcut_music_long"
+        android:shortcutShortLabel="@string/shortcut_music_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.marlboroadvance.mpvex.MainActivity"
+            android:targetPackage="app.orvi.player.pro">
+            <extra
+                android:name="shortcut_tab"
+                android:value="1" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutId="shortcut_recents"
+        android:shortcutLongLabel="@string/shortcut_recents_long"
+        android:shortcutShortLabel="@string/shortcut_recents_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.marlboroadvance.mpvex.MainActivity"
+            android:targetPackage="app.orvi.player.pro">
+            <extra
+                android:name="shortcut_tab"
+                android:value="2" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutId="shortcut_network"
+        android:shortcutLongLabel="@string/shortcut_network_long"
+        android:shortcutShortLabel="@string/shortcut_network_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.marlboroadvance.mpvex.MainActivity"
+            android:targetPackage="app.orvi.player.pro">
+            <extra
+                android:name="shortcut_tab"
+                android:value="4" />
+        </intent>
+    </shortcut>
+</shortcuts>

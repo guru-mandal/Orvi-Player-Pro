@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -360,6 +361,7 @@ fun PlayerControls(
         val (playerUpdates) = createRefs()
         val upNextOverlay = createRef()
         val statusHud = createRef()
+        val skipOverlay = createRef()
 
         val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
         val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
@@ -1395,6 +1397,82 @@ fun PlayerControls(
                 Text("Play Now")
               }
             }
+          }
+        }
+
+        // Per-folder Intro / Outro Skip pill (with optional Auto-skip)
+        val folderSkipRulesJson by playerPreferences.folderSkipRules.collectAsState()
+        val currentFolderKey = remember(mediaTitle, dur) {
+          val raw = MPVLib.getPropertyString("path") ?: ""
+          if (raw.startsWith("http") || raw.isBlank()) ""
+          else java.io.File(raw.removePrefix("file://")).parent.orEmpty()
+        }
+        val activeSkipRule = remember(currentFolderKey, folderSkipRulesJson) {
+          playerPreferences.getFolderSkipRule(currentFolderKey)
+        }
+        var skippedIntroKey by remember(currentVideoKey) { mutableStateOf(false) }
+        var skippedOutroKey by remember(currentVideoKey) { mutableStateOf(false) }
+
+        val inIntroWindow =
+          activeSkipRule.introSeconds > 0 &&
+            pos != null &&
+            dur != null &&
+            dur > activeSkipRule.introSeconds + 5 &&
+            pos in 1 until activeSkipRule.introSeconds &&
+            !skippedIntroKey
+        val inOutroWindow =
+          !inIntroWindow &&
+            activeSkipRule.outroSeconds > 0 &&
+            pos != null &&
+            dur != null &&
+            dur > activeSkipRule.outroSeconds + 15 &&
+            pos >= (dur - activeSkipRule.outroSeconds) &&
+            pos < dur - 2 &&
+            !skippedOutroKey
+
+        LaunchedEffect(inIntroWindow, inOutroWindow, activeSkipRule.autoSkip) {
+          if (activeSkipRule.autoSkip && inIntroWindow && !skippedIntroKey) {
+            skippedIntroKey = true
+            MPVLib.command("seek", activeSkipRule.introSeconds.toString(), "absolute")
+          } else if (activeSkipRule.autoSkip && inOutroWindow && !skippedOutroKey && viewModel.hasNext()) {
+            skippedOutroKey = true
+            viewModel.playNext()
+          }
+        }
+
+        AnimatedVisibility(
+          visible = (inIntroWindow || inOutroWindow) && !showUpNext && !areControlsLocked,
+          enter = fadeIn(playerControlsEnterAnimationSpec()) + slideInVertically(playerControlsEnterAnimationSpec()) { it / 2 },
+          exit = fadeOut(playerControlsExitAnimationSpec()) + slideOutVertically(playerControlsExitAnimationSpec()) { it / 2 },
+          modifier =
+            Modifier.constrainAs(skipOverlay) {
+              bottom.linkTo(parent.bottom, 76.dp)
+              end.linkTo(parent.end, spacing.large)
+            },
+        ) {
+          Button(
+            onClick = {
+              if (inIntroWindow) {
+                skippedIntroKey = true
+                MPVLib.command("seek", activeSkipRule.introSeconds.toString(), "absolute")
+              } else {
+                skippedOutroKey = true
+                if (viewModel.hasNext()) {
+                  viewModel.playNext()
+                } else if (dur != null) {
+                  MPVLib.command("seek", dur.toString(), "absolute")
+                }
+              }
+            },
+            shape = RoundedCornerShape(14.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Default.SkipNext,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (inIntroWindow) "Skip Intro" else "Skip Outro")
           }
         }
 

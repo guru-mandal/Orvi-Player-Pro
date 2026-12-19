@@ -1,6 +1,9 @@
 package app.marlboroadvance.mpvex.ui.preferences
 
 import android.app.Application
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.os.CancellationSignal
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Lock
@@ -37,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -541,8 +546,43 @@ private fun VaultLockContent(
   onVerifyPin: (String) -> Boolean,
   onUnlocked: () -> Unit,
 ) {
+  val context = LocalContext.current
   var pin by remember { mutableStateOf("") }
   var error by remember { mutableStateOf<String?>(null) }
+
+  val triggerBiometric: () -> Unit = {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      runCatching {
+        val prompt = BiometricPrompt.Builder(context)
+          .setTitle("Unlock Private Vault")
+          .setSubtitle("Verify your fingerprint or face")
+          .setNegativeButton("Use PIN", context.mainExecutor) { _, _ -> }
+          .build()
+        prompt.authenticate(
+          CancellationSignal(),
+          context.mainExecutor,
+          object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+              super.onAuthenticationSucceeded(result)
+              onUnlocked()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+              super.onAuthenticationError(errorCode, errString)
+              if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
+                errorCode != BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON &&
+                !errString.isNullOrBlank()
+              ) {
+                error = errString.toString()
+              }
+            }
+          },
+        )
+      }.onFailure {
+        error = "Biometric unlock unavailable on this device"
+      }
+    }
+  }
 
   Column(
     modifier = Modifier
@@ -600,6 +640,21 @@ private fun VaultLockContent(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Text("Unlock Vault")
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      Spacer(modifier = Modifier.height(10.dp))
+      OutlinedButton(
+        onClick = triggerBiometric,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.Fingerprint,
+          contentDescription = null,
+          modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text("Unlock with Fingerprint")
+      }
     }
   }
 }

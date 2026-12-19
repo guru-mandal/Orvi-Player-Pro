@@ -53,12 +53,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Favorite
@@ -79,6 +83,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -202,6 +207,15 @@ fun MusicNowPlayingOverlay(
   var showMenuSheet by remember { mutableStateOf(false) }
   var showSlowedDialog by remember { mutableStateOf(false) }
   var showInfoDialog by remember { mutableStateOf(false) }
+  var showLyricsSheet by remember { mutableStateOf(false) }
+  var showQueueSheet by remember { mutableStateOf(false) }
+  var lyricsLines by remember(mediaPath) { mutableStateOf<List<app.marlboroadvance.mpvex.utils.media.LrcLine>>(emptyList()) }
+
+  LaunchedEffect(mediaPath) {
+    lyricsLines = withContext(Dispatchers.IO) {
+      app.marlboroadvance.mpvex.utils.media.LrcParser.loadForMedia(mediaPath)
+    }
+  }
 
   var isScrubbing by remember { mutableStateOf(false) }
   var scrubPosition by remember { mutableFloatStateOf(position) }
@@ -572,6 +586,24 @@ fun MusicNowPlayingOverlay(
             showSlowedDialog = true
           },
         )
+        MusicMenuItem(
+          icon = Icons.Outlined.Lyrics,
+          title = "Synced lyrics",
+          subtitle = if (lyricsLines.isNotEmpty()) "${lyricsLines.size} lines loaded (.lrc)" else "Auto-loads matching .lrc file",
+          onClick = {
+            showMenuSheet = false
+            showLyricsSheet = true
+          },
+        )
+        MusicMenuItem(
+          icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+          title = "Playing queue",
+          subtitle = viewModel.getPlaylistInfo()?.let { "Track $it" } ?: "View & jump in current queue",
+          onClick = {
+            showMenuSheet = false
+            showQueueSheet = true
+          },
+        )
         HorizontalDivider(
           color = MusicSurfaceBorder,
           modifier = Modifier.padding(vertical = 4.dp, horizontal = 12.dp),
@@ -747,6 +779,202 @@ fun MusicNowPlayingOverlay(
         }
       },
     )
+  }
+
+  // Synced Lyrics Sheet (.lrc auto-scroll + tap-to-seek)
+  if (showLyricsSheet) {
+    val lyricsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
+    val activeIndex = remember(lyricsLines, position) {
+      if (lyricsLines.isEmpty()) -1
+      else lyricsLines.indexOfLast { it.timestampSec <= position + 0.15f }.coerceAtLeast(0)
+    }
+
+    LaunchedEffect(activeIndex) {
+      if (activeIndex >= 0) {
+        listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+      }
+    }
+
+    ModalBottomSheet(
+      onDismissRequest = { showLyricsSheet = false },
+      sheetState = lyricsSheetState,
+      containerColor = MusicSurface,
+      contentColor = Color.White,
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(440.dp)
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp),
+      ) {
+        Text(
+          text = "Synced Lyrics",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = Color.White,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = if (lyricsLines.isNotEmpty()) "Tap any line to jump" else "No matching .lrc file found",
+          style = MaterialTheme.typography.bodySmall,
+          color = Color.White.copy(alpha = 0.65f),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        if (lyricsLines.isEmpty()) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "Place a .lrc file with the same name as this audio track in the same folder to enable live synced lyrics.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = Color.White.copy(alpha = 0.72f),
+            )
+          }
+        } else {
+          LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            itemsIndexed(lyricsLines) { idx, line ->
+              val isCurrent = idx == activeIndex
+              Text(
+                text = line.text,
+                style = if (isCurrent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.45f),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable {
+                    MPVLib.setPropertyDouble("time-pos", line.timestampSec.toDouble())
+                  }
+                  .padding(horizontal = 10.dp, vertical = 6.dp),
+              )
+            }
+          }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+      }
+    }
+  }
+
+  // Playing Queue Sheet (view current tracks & jump directly)
+  if (showQueueSheet) {
+    val queueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val queueItems = remember(mediaPath, mediaTitle) {
+      viewModel.getPlaylistData().orEmpty()
+    }
+    val queueListState = rememberLazyListState()
+    LaunchedEffect(queueItems) {
+      val currentIdx = queueItems.indexOfFirst { it.isPlaying }
+      if (currentIdx >= 0) {
+        queueListState.scrollToItem((currentIdx - 2).coerceAtLeast(0))
+      }
+    }
+
+    ModalBottomSheet(
+      onDismissRequest = { showQueueSheet = false },
+      sheetState = queueSheetState,
+      containerColor = MusicSurface,
+      contentColor = Color.White,
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(440.dp)
+          .navigationBarsPadding()
+          .padding(horizontal = 16.dp),
+      ) {
+        Text(
+          text = "Playing Queue",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = Color.White,
+          modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = if (queueItems.isNotEmpty()) "${queueItems.size} tracks" else "Single track playing",
+          style = MaterialTheme.typography.bodySmall,
+          color = Color.White.copy(alpha = 0.65f),
+          modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        if (queueItems.isEmpty()) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = mediaTitle,
+              style = MaterialTheme.typography.bodyLarge,
+              color = Color.White.copy(alpha = 0.85f),
+            )
+          }
+        } else {
+          LazyColumn(
+            state = queueListState,
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            itemsIndexed(queueItems) { _, item ->
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(
+                    if (item.isPlaying) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                  )
+                  .clickable {
+                    viewModel.playPlaylistItem(item.index)
+                    showQueueSheet = false
+                  }
+                  .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Icon(
+                  imageVector = if (item.isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
+                  contentDescription = null,
+                  tint = if (item.isPlaying) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.55f),
+                  modifier = Modifier.size(20.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = item.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (item.isPlaying) FontWeight.Bold else FontWeight.Normal,
+                    color = if (item.isPlaying) Color.White else Color.White.copy(alpha = 0.82f),
+                  )
+                  if (item.duration.isNotBlank()) {
+                    Text(
+                      text = item.duration,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Color.White.copy(alpha = 0.55f),
+                    )
+                  }
+                }
+                Text(
+                  text = "${item.index + 1}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = Color.White.copy(alpha = 0.45f),
+                )
+              }
+            }
+          }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+      }
+    }
   }
 }
 

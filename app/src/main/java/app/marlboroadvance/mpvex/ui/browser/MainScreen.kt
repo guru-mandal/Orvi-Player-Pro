@@ -69,6 +69,14 @@ import kotlinx.serialization.Serializable
 object MainScreen : Screen {
   // Use a companion object to store state more persistently
   private var persistentSelectedTab: Int = 0
+  private val _pendingShortcutTab = MutableStateFlow<Int?>(null)
+
+  fun requestTab(tabIndex: Int) {
+    if (tabIndex in 0..4) {
+      persistentSelectedTab = tabIndex
+      _pendingShortcutTab.value = tabIndex
+    }
+  }
 
   // Reactive shared state that can be updated by FileSystemBrowserScreen / selection handlers
   private val _isInSelectionMode = MutableStateFlow(false)
@@ -128,6 +136,14 @@ object MainScreen : Screen {
     val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 600
 
     val hideNavigationBar by _shouldHideNavigationBar.collectAsState()
+    val pendingShortcutTab by _pendingShortcutTab.collectAsState()
+
+    LaunchedEffect(pendingShortcutTab) {
+      val requested = pendingShortcutTab ?: return@LaunchedEffect
+      selectedTab = requested
+      persistentSelectedTab = requested
+      _pendingShortcutTab.value = null
+    }
 
     // Update persistent state whenever tab changes
     LaunchedEffect(selectedTab) {

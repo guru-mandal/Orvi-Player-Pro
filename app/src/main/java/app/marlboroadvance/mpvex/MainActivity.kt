@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     
     PermissionUtils.setMediaAccessLauncher(mediaAccessLauncher)
+    handleShortcutIntent(intent)
 
     // Register proxy lifecycle observer for network streaming
     lifecycle.addObserver(app.marlboroadvance.mpvex.ui.browser.networkstreaming.proxy.ProxyLifecycleObserver())
@@ -97,6 +98,22 @@ class MainActivity : ComponentActivity() {
           Navigator()
         }
       }
+    }
+  }
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    handleShortcutIntent(intent)
+  }
+
+  private fun handleShortcutIntent(intent: android.content.Intent?) {
+    val rawTab = intent?.getIntExtra("shortcut_tab", -1) ?: -1
+    val stringTab = intent?.getStringExtra("shortcut_tab")?.toIntOrNull() ?: -1
+    val targetTab = if (rawTab in 0..4) rawTab else stringTab
+    if (targetTab in 0..4) {
+      MainScreen.requestTab(targetTab)
+      intent?.removeExtra("shortcut_tab")
     }
   }
 

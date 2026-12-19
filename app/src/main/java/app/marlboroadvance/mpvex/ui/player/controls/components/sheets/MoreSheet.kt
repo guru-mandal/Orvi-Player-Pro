@@ -53,9 +53,11 @@ import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.domain.anime4k.Anime4KManager
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.DecoderPreferences
+import app.marlboroadvance.mpvex.preferences.FolderSkipRule
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.PlayerSheet
+import app.marlboroadvance.mpvex.ui.player.Debanding
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import `is`.xyz.mpv.MPVLib
@@ -291,6 +293,102 @@ val scope = rememberCoroutineScope()
             },
             label = { Text(label) },
           )
+        }
+      }
+
+      Text(
+        text = "Debanding",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
+      )
+      val activeDeband by decoderPreferences.debanding.collectAsState()
+      LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      ) {
+        items(Debanding.entries) { mode ->
+          FilterChip(
+            selected = activeDeband == mode,
+            onClick = {
+              decoderPreferences.debanding.set(mode)
+              when (mode) {
+                Debanding.None -> {
+                  MPVLib.setOptionString("deband", "no")
+                  MPVLib.command("vf", "remove", "@deband")
+                }
+                Debanding.CPU -> {
+                  MPVLib.setOptionString("deband", "no")
+                  MPVLib.command("vf", "add", "@deband:gradfun=radius=12")
+                }
+                Debanding.GPU -> {
+                  MPVLib.setOptionString("deband", "yes")
+                  MPVLib.command("vf", "remove", "@deband")
+                }
+              }
+            },
+            label = { Text(stringResource(mode.titleRes)) },
+          )
+        }
+      }
+
+      val folderSkipKey = remember {
+        val raw = MPVLib.getPropertyString("path") ?: ""
+        if (raw.startsWith("http") || raw.isBlank()) ""
+        else java.io.File(raw.removePrefix("file://")).parent.orEmpty()
+      }
+      if (folderSkipKey.isNotBlank()) {
+        var skipRule by remember(folderSkipKey) {
+          mutableStateOf(playerPreferences.getFolderSkipRule(folderSkipKey))
+        }
+        Text(
+          text = "Series Intro / Outro Skip",
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+          text = "Applies to all videos in this folder",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        ) {
+          items(listOf(0, 30, 60, 85, 90, 120)) { sec ->
+            FilterChip(
+              selected = skipRule.introSeconds == sec,
+              onClick = {
+                val updated = skipRule.copy(introSeconds = sec)
+                skipRule = updated
+                playerPreferences.setFolderSkipRule(folderSkipKey, updated)
+              },
+              label = { Text(if (sec == 0) "Intro Off" else "Intro ${sec}s") },
+            )
+          }
+        }
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        ) {
+          items(listOf(0, 30, 60, 90)) { sec ->
+            FilterChip(
+              selected = skipRule.outroSeconds == sec,
+              onClick = {
+                val updated = skipRule.copy(outroSeconds = sec)
+                skipRule = updated
+                playerPreferences.setFolderSkipRule(folderSkipKey, updated)
+              },
+              label = { Text(if (sec == 0) "Outro Off" else "Outro ${sec}s") },
+            )
+          }
+          item {
+            FilterChip(
+              selected = skipRule.autoSkip,
+              onClick = {
+                val updated = skipRule.copy(autoSkip = !skipRule.autoSkip)
+                skipRule = updated
+                playerPreferences.setFolderSkipRule(folderSkipKey, updated)
+              },
+              label = { Text(if (skipRule.autoSkip) "Auto-skip: On" else "Auto-skip: Off") },
+            )
+          }
         }
       }
 

@@ -1,7 +1,7 @@
 // Modified for Orvi Player Pro (2026-12-19).
 export const siteConfig = {
   name: "Orvi Player Pro",
-  version: "v2.8.0",
+  version: "v2.9.0",
   description:
     "Advanced mpv-based video player for Android with powerful features, seamless playback, and open-source freedom.",
   url: "https://guru-mandal.github.io/Orvi-Player-Pro",

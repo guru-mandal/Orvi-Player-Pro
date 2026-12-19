@@ -286,6 +286,12 @@ class MediaPlaybackService :
 
       // Update notification
       updateNotification()
+      app.marlboroadvance.mpvex.ui.widget.OrviMiniWidgetProvider.updateAll(
+        context = this,
+        title = title,
+        artist = mediaArtist,
+        paused = paused,
+      )
     } catch (e: Exception) {
       Log.e(TAG, "Error updating MediaSession", e)
     }

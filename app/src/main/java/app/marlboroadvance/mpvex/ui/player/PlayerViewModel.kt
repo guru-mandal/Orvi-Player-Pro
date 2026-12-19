@@ -226,6 +226,7 @@ class PlayerViewModel(
 
   // Timer
   private var timerJob: Job? = null
+  private var sleepTimerOriginalVolume: Double? = null
   private val _remainingTime = MutableStateFlow(0)
   val remainingTime: StateFlow<Int> = _remainingTime.asStateFlow()
   val stopAtEndOfVideo = MutableStateFlow(false)
@@ -354,6 +355,10 @@ class PlayerViewModel(
 
   fun startTimer(seconds: Int) {
     timerJob?.cancel()
+    sleepTimerOriginalVolume?.let { prevVol ->
+      MPVLib.setPropertyDouble("volume", prevVol)
+      sleepTimerOriginalVolume = null
+    }
     if (seconds == -1) {
       _remainingTime.value = -1
       stopAtEndOfVideo.value = true
@@ -363,13 +368,27 @@ class PlayerViewModel(
     _remainingTime.value = seconds
     if (seconds < 1) return
 
+    val fadeWindow = seconds.coerceAtMost(10)
     timerJob =
       viewModelScope.launch {
         for (time in seconds downTo 0) {
           _remainingTime.value = time
-          delay(1000)
+          if (time in 1..fadeWindow && fadeWindow >= 3) {
+            val baseVolume = sleepTimerOriginalVolume
+              ?: (MPVLib.getPropertyDouble("volume") ?: 100.0).also {
+                sleepTimerOriginalVolume = it
+              }
+            val factor = (time - 1).toDouble() / fadeWindow.toDouble()
+            MPVLib.setPropertyDouble("volume", (baseVolume * factor).coerceAtLeast(0.0))
+          }
+          if (time > 0) delay(1000)
         }
         MPVLib.setPropertyBoolean("pause", true)
+        delay(150)
+        sleepTimerOriginalVolume?.let { prevVol ->
+          MPVLib.setPropertyDouble("volume", prevVol)
+          sleepTimerOriginalVolume = null
+        }
         showToast(host.context.getString(R.string.toast_sleep_timer_ended))
       }
   }

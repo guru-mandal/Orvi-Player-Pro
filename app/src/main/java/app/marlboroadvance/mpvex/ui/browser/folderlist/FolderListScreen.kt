@@ -97,6 +97,7 @@ import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.pullrefresh.PullRefreshBox
 import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
 import app.marlboroadvance.mpvex.ui.browser.cards.ContinueWatchingHeroCard
+import app.marlboroadvance.mpvex.ui.browser.cards.SmartLibraryBar
 import app.marlboroadvance.mpvex.ui.browser.cards.FolderCard
 import app.marlboroadvance.mpvex.ui.browser.cards.VideoCard
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
@@ -761,6 +762,11 @@ private fun GridContent(
           ContinueWatchingHeroCard(refreshKey = recentlyPlayedFilePath)
         }
       }
+      if (!selectionManager.isInSelectionMode) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+          SmartLibraryBar()
+        }
+      }
       items(folders.size) { index ->
         val folder = folders[index]
         val isRecentlyPlayed = recentlyPlayedFilePath?.let { filePath ->
@@ -834,6 +840,11 @@ private fun ListContent(
       if (recentlyPlayedFilePath != null && !selectionManager.isInSelectionMode) {
         item {
           ContinueWatchingHeroCard(refreshKey = recentlyPlayedFilePath)
+        }
+      }
+      if (!selectionManager.isInSelectionMode) {
+        item {
+          SmartLibraryBar()
         }
       }
       items(folders) { folder ->

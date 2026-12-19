@@ -16,6 +16,7 @@
 - **Subtitle Character Encoding** (`Auto`, `UTF-8`, `Win-1252`, `Win-1256`, `Win-1251`, `ISO-8859-1`, `GB18030`, `Shift_JIS`) with instant reload
 - **Night Mode (Loudness Normalization)** quick toggle right inside the Audio Track sheet
 - **Quick Tools**: **Jump to Time** (`HH:MM:SS`), **Deinterlace** (`Off` / `Auto` / `On`), and **Play as Audio** (background playback)
+- **Live Debanding** (`Off` / `CPU` / `GPU`) and **Per-Folder Intro / Outro Skip** (with optional auto-skip)
 - **Dual Subtitles**, custom fonts, live delay adjustment, and styling
 - **Live Clock & Battery HUD**, **Quick Skip Intro**, and **Smart Up Next Countdown**
 - **A–B Loop**, **Frame Navigation**, **Frame Snapshot**, **Mirror/Flip**, and **Anime4K Shaders**
@@ -28,14 +29,17 @@
 - **Read-only Auto-Cycling Badge** — alternates every 5s between audio quality (`OPUS • 151 kbps • 48 kHz • Stereo`) and connected output device name (Bluetooth / USB / HDMI)
 - **10-Band Custom Audio Equalizer + Preamp** and 6 presets (`Flat`, `Bass Boost`, `Vocal Boost`, `Cinema`, `Music`, `Treble Boost`)
 - **Slowed + Reverb** (`Off`, `Slowed`, `Nightcore`, live Speed/Reverb/Bass sliders & pitch lock)
-- **Sleep Timer** with quick presets and **End of video/track** auto-pause
+- **Sleep Timer** with quick presets, **smooth volume fade-out**, and **End of video/track** auto-pause
+- **Synced Lyrics (`.lrc`)** with auto-scroll & tap-to-seek, plus **Playing Queue** sheet
 
 ### Library, Privacy & Design
 - **Tablet Adaptive Layout** — left `NavigationRail` and 2-column Music grid on wide screens
-- **Private Vault (PIN Lock)** to protect hidden folders with salted SHA-256 verification
+- **Smart Library Filters** (`In Progress`, `Recently Added`, `Duplicates` finder)
+- **Home Screen Mini Widget**, **App Shortcuts** (`Music`, `Recents`, `Streams`), and **Quick Settings Tile**
+- **Private Vault (PIN + Fingerprint Lock)** to protect hidden folders with salted SHA-256 verification and native biometric unlock
 - **Full Backup & Restore** (settings, bookmarks, network shares, playlists & watch history via XML)
 - **Instant Library Sync** so newly downloaded media appears without restarting the app
-- **Network Streaming** (HTTP, HLS, DASH, RTSP) plus **SMB, FTP, and WebDAV**
+- **Network Streaming** (HTTP, HLS, DASH, RTSP) with **Stream URL History**, plus **SMB, FTP, and WebDAV**
 - **Free, open source, and ad-free**
 
 Please report any bugs or issues in the [Issues](https://github.com/guru-mandal/Orvi-Player-Pro/issues) section.
@@ -99,8 +103,8 @@ To enable automatic signing for release builds in GitHub Actions, configure thes
 2. Commit the changes
 3. Create and push a tag:
    ```bash
-   git tag -a v2.8.0 -m "Release version 2.8.0"
-   git push origin v2.8.0
+   git tag -a v2.9.0 -m "Release version 2.9.0"
+   git push origin v2.9.0
    ```
 4. GitHub Actions will build, sign, verify, and publish the release APKs.
 

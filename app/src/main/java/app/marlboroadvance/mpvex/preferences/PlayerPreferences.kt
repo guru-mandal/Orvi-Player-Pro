@@ -145,7 +145,90 @@ class PlayerPreferences(
       // ignore malformed JSON
     }
   }
+  // Stream URL history (JSON array of strings, newest first)
+  val streamUrlHistory = preferenceStore.getString("stream_url_history_json", "[]")
+
+  fun getStreamHistory(): List<String> {
+    return try {
+      val arr = org.json.JSONArray(streamUrlHistory.get().ifBlank { "[]" })
+      buildList {
+        for (i in 0 until arr.length()) {
+          val url = arr.optString(i).trim()
+          if (url.isNotEmpty()) add(url)
+        }
+      }
+    } catch (_: Exception) {
+      emptyList()
+    }
+  }
+
+  fun addStreamHistory(url: String) {
+    val clean = url.trim()
+    if (clean.isEmpty()) return
+    val updated = (listOf(clean) + getStreamHistory().filterNot { it == clean }).take(20)
+    saveStreamHistory(updated)
+  }
+
+  fun removeStreamHistory(url: String) {
+    saveStreamHistory(getStreamHistory().filterNot { it == url })
+  }
+
+  fun clearStreamHistory() {
+    streamUrlHistory.set("[]")
+  }
+
+  private fun saveStreamHistory(urls: List<String>) {
+    val arr = org.json.JSONArray()
+    urls.forEach { arr.put(it) }
+    streamUrlHistory.set(arr.toString())
+  }
+
+  // Per-folder Intro / Outro auto-skip rules (JSON map: folderPath -> {intro, outro, auto})
+  val folderSkipRules = preferenceStore.getString("folder_skip_rules_json", "{}")
+
+  fun getFolderSkipRule(folderKey: String): FolderSkipRule {
+    if (folderKey.isBlank()) return FolderSkipRule()
+    return try {
+      val root = org.json.JSONObject(folderSkipRules.get().ifBlank { "{}" })
+      val obj = root.optJSONObject(folderKey) ?: return FolderSkipRule()
+      FolderSkipRule(
+        introSeconds = obj.optInt("intro", 0).coerceAtLeast(0),
+        outroSeconds = obj.optInt("outro", 0).coerceAtLeast(0),
+        autoSkip = obj.optBoolean("auto", false),
+      )
+    } catch (_: Exception) {
+      FolderSkipRule()
+    }
+  }
+
+  fun setFolderSkipRule(folderKey: String, rule: FolderSkipRule) {
+    if (folderKey.isBlank()) return
+    try {
+      val root = org.json.JSONObject(folderSkipRules.get().ifBlank { "{}" })
+      if (rule.introSeconds <= 0 && rule.outroSeconds <= 0) {
+        root.remove(folderKey)
+      } else {
+        root.put(
+          folderKey,
+          org.json.JSONObject().apply {
+            put("intro", rule.introSeconds.coerceAtLeast(0))
+            put("outro", rule.outroSeconds.coerceAtLeast(0))
+            put("auto", rule.autoSkip)
+          },
+        )
+      }
+      folderSkipRules.set(root.toString())
+    } catch (_: Exception) {
+      // ignore malformed JSON
+    }
+  }
 }
+
+data class FolderSkipRule(
+  val introSeconds: Int = 0,
+  val outroSeconds: Int = 0,
+  val autoSkip: Boolean = false,
+)
 
 data class SceneBookmark(
   val id: String,
