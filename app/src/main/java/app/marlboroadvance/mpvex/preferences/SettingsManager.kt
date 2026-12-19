@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.util.Xml
 import app.marlboroadvance.mpvex.database.MpvExDatabase
+import app.marlboroadvance.mpvex.database.entities.PlaylistEntity
+import app.marlboroadvance.mpvex.database.entities.PlaylistItemEntity
+import app.marlboroadvance.mpvex.database.entities.RecentlyPlayedEntity
 import app.marlboroadvance.mpvex.domain.network.NetworkConnection
 import app.marlboroadvance.mpvex.domain.network.NetworkProtocol
 import app.marlboroadvance.mpvex.preferences.preference.PreferenceStore
@@ -30,6 +33,12 @@ class SettingsManager(
     private const val TAG_DATABASE = "database"
     private const val TAG_NETWORK_CONNECTIONS = "networkConnections"
     private const val TAG_NETWORK_CONNECTION = "networkConnection"
+    private const val TAG_PLAYLISTS = "playlists"
+    private const val TAG_PLAYLIST = "playlist"
+    private const val TAG_PLAYLIST_ITEMS = "playlistItems"
+    private const val TAG_PLAYLIST_ITEM = "playlistItem"
+    private const val TAG_RECENTLY_PLAYED = "recentlyPlayed"
+    private const val TAG_RECENTLY_PLAYED_ITEM = "recentlyPlayedItem"
     
     private const val ATTR_KEY = "key"
     private const val ATTR_TYPE = "type"
@@ -111,6 +120,33 @@ class SettingsManager(
     }
     serializer.endTag(null, TAG_NETWORK_CONNECTIONS)
 
+    val playlists = database.playlistDao().getAllPlaylists()
+    serializer.startTag(null, TAG_PLAYLISTS)
+    playlists.forEach { playlist ->
+      writePlaylist(serializer, playlist)
+      exportedCount++
+      exportedKeys.add("playlist:${playlist.name}")
+    }
+    serializer.endTag(null, TAG_PLAYLISTS)
+
+    serializer.startTag(null, TAG_PLAYLIST_ITEMS)
+    playlists.forEach { playlist ->
+      val items = database.playlistDao().getPlaylistItems(playlist.id)
+      items.forEach { item ->
+        writePlaylistItem(serializer, item)
+        exportedCount++
+      }
+    }
+    serializer.endTag(null, TAG_PLAYLIST_ITEMS)
+
+    val recentlyPlayed = database.recentlyPlayedDao().getAllRecentlyPlayed()
+    serializer.startTag(null, TAG_RECENTLY_PLAYED)
+    recentlyPlayed.forEach { entry ->
+      writeRecentlyPlayed(serializer, entry)
+      exportedCount++
+    }
+    serializer.endTag(null, TAG_RECENTLY_PLAYED)
+
     serializer.endTag(null, TAG_DATABASE)
 
     serializer.endTag(null, TAG_ROOT)
@@ -187,6 +223,54 @@ class SettingsManager(
     serializer.endTag(null, TAG_NETWORK_CONNECTION)
   }
 
+  private fun writePlaylist(
+    serializer: XmlSerializer,
+    playlist: PlaylistEntity,
+  ) {
+    serializer.startTag(null, TAG_PLAYLIST)
+    serializer.attribute(null, "id", playlist.id.toString())
+    serializer.attribute(null, "name", playlist.name)
+    serializer.attribute(null, "createdAt", playlist.createdAt.toString())
+    serializer.attribute(null, "updatedAt", playlist.updatedAt.toString())
+    playlist.m3uSourceUrl?.let { serializer.attribute(null, "m3uSourceUrl", it) }
+    serializer.attribute(null, "isM3uPlaylist", playlist.isM3uPlaylist.toString())
+    serializer.endTag(null, TAG_PLAYLIST)
+  }
+
+  private fun writePlaylistItem(
+    serializer: XmlSerializer,
+    item: PlaylistItemEntity,
+  ) {
+    serializer.startTag(null, TAG_PLAYLIST_ITEM)
+    serializer.attribute(null, "playlistId", item.playlistId.toString())
+    serializer.attribute(null, "filePath", item.filePath)
+    serializer.attribute(null, "fileName", item.fileName)
+    serializer.attribute(null, "position", item.position.toString())
+    serializer.attribute(null, "addedAt", item.addedAt.toString())
+    serializer.attribute(null, "lastPlayedAt", item.lastPlayedAt.toString())
+    serializer.attribute(null, "playCount", item.playCount.toString())
+    serializer.attribute(null, "lastPosition", item.lastPosition.toString())
+    serializer.endTag(null, TAG_PLAYLIST_ITEM)
+  }
+
+  private fun writeRecentlyPlayed(
+    serializer: XmlSerializer,
+    entry: RecentlyPlayedEntity,
+  ) {
+    serializer.startTag(null, TAG_RECENTLY_PLAYED_ITEM)
+    serializer.attribute(null, "filePath", entry.filePath)
+    serializer.attribute(null, "fileName", entry.fileName)
+    entry.videoTitle?.let { serializer.attribute(null, "videoTitle", it) }
+    serializer.attribute(null, "duration", entry.duration.toString())
+    serializer.attribute(null, "fileSize", entry.fileSize.toString())
+    serializer.attribute(null, "width", entry.width.toString())
+    serializer.attribute(null, "height", entry.height.toString())
+    serializer.attribute(null, "timestamp", entry.timestamp.toString())
+    entry.launchSource?.let { serializer.attribute(null, "launchSource", it) }
+    entry.playlistId?.let { serializer.attribute(null, "playlistId", it.toString()) }
+    serializer.endTag(null, TAG_RECENTLY_PLAYED_ITEM)
+  }
+
   private suspend fun readSettingsFromXml(inputStream: InputStream): ImportStats {
     val parser: XmlPullParser = Xml.newPullParser()
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
@@ -196,6 +280,9 @@ class SettingsManager(
     var eventType = parser.eventType
 
     val networkConnections = mutableListOf<NetworkConnection>()
+    val importedPlaylists = mutableListOf<Pair<Int, PlaylistEntity>>()
+    val importedPlaylistItems = mutableListOf<PlaylistItemEntity>()
+    val importedHistory = mutableListOf<RecentlyPlayedEntity>()
 
     while (eventType != XmlPullParser.END_DOCUMENT) {
       when (eventType) {
@@ -223,6 +310,33 @@ class SettingsManager(
                 stats.errors.add("Failed to import network connection: ${e.message}")
               }
             }
+            TAG_PLAYLIST -> {
+              try {
+                importedPlaylists.add(readPlaylist(parser))
+                stats.imported++
+              } catch (e: Exception) {
+                stats.failed++
+                stats.errors.add("Failed to import playlist: ${e.message}")
+              }
+            }
+            TAG_PLAYLIST_ITEM -> {
+              try {
+                importedPlaylistItems.add(readPlaylistItem(parser))
+                stats.imported++
+              } catch (e: Exception) {
+                stats.failed++
+                stats.errors.add("Failed to import playlist item: ${e.message}")
+              }
+            }
+            TAG_RECENTLY_PLAYED_ITEM -> {
+              try {
+                importedHistory.add(readRecentlyPlayed(parser))
+                stats.imported++
+              } catch (e: Exception) {
+                stats.failed++
+                stats.errors.add("Failed to import watch history entry: ${e.message}")
+              }
+            }
           }
         }
       }
@@ -233,6 +347,48 @@ class SettingsManager(
     try {
       if (networkConnections.isNotEmpty()) {
         database.networkConnectionDao().insertAll(networkConnections)
+      }
+
+      val playlistDao = database.playlistDao()
+      val playlistIdMap = mutableMapOf<Int, Int>()
+      if (importedPlaylists.isNotEmpty()) {
+        val existingByName = playlistDao.getAllPlaylists().associateBy { it.name }
+        for ((oldId, playlist) in importedPlaylists) {
+          val existing = existingByName[playlist.name]
+          val newId = existing?.id ?: playlistDao.insertPlaylist(playlist.copy(id = 0)).toInt()
+          playlistIdMap[oldId] = newId
+        }
+      }
+
+      if (importedPlaylistItems.isNotEmpty()) {
+        val groupedByTarget = importedPlaylistItems.mapNotNull { item ->
+          val targetPlaylistId = playlistIdMap[item.playlistId] ?: return@mapNotNull null
+          item.copy(id = 0, playlistId = targetPlaylistId)
+        }.groupBy { it.playlistId }
+
+        for ((targetPlaylistId, items) in groupedByTarget) {
+          val existingPaths = playlistDao.getPlaylistItems(targetPlaylistId).map { it.filePath }.toSet()
+          val toInsert = items.filter { it.filePath !in existingPaths }
+          if (toInsert.isNotEmpty()) {
+            playlistDao.insertPlaylistItems(toInsert)
+          }
+        }
+      }
+
+      if (importedHistory.isNotEmpty()) {
+        val historyDao = database.recentlyPlayedDao()
+        val existingPaths = historyDao.getAllRecentlyPlayed().map { it.filePath }.toSet()
+        val toInsert = importedHistory
+          .filter { it.filePath !in existingPaths }
+          .map { entry ->
+            entry.copy(
+              id = 0,
+              playlistId = entry.playlistId?.let { playlistIdMap[it] },
+            )
+          }
+        if (toInsert.isNotEmpty()) {
+          historyDao.insertAll(toInsert)
+        }
       }
     } catch (e: Exception) {
       stats.failed++
@@ -293,9 +449,52 @@ class SettingsManager(
     )
   }
 
+  private fun readPlaylist(parser: XmlPullParser): Pair<Int, PlaylistEntity> {
+    val oldId = parser.getAttributeValue(null, "id")?.toIntOrNull() ?: 0
+    val entity = PlaylistEntity(
+      id = 0,
+      name = parser.getAttributeValue(null, "name") ?: "Playlist",
+      createdAt = parser.getAttributeValue(null, "createdAt")?.toLongOrNull() ?: System.currentTimeMillis(),
+      updatedAt = parser.getAttributeValue(null, "updatedAt")?.toLongOrNull() ?: System.currentTimeMillis(),
+      m3uSourceUrl = parser.getAttributeValue(null, "m3uSourceUrl"),
+      isM3uPlaylist = parser.getAttributeValue(null, "isM3uPlaylist")?.toBoolean() ?: false,
+    )
+    return oldId to entity
+  }
+
+  private fun readPlaylistItem(parser: XmlPullParser): PlaylistItemEntity {
+    return PlaylistItemEntity(
+      id = 0,
+      playlistId = parser.getAttributeValue(null, "playlistId")?.toIntOrNull() ?: 0,
+      filePath = parser.getAttributeValue(null, "filePath") ?: "",
+      fileName = parser.getAttributeValue(null, "fileName") ?: "",
+      position = parser.getAttributeValue(null, "position")?.toIntOrNull() ?: 0,
+      addedAt = parser.getAttributeValue(null, "addedAt")?.toLongOrNull() ?: System.currentTimeMillis(),
+      lastPlayedAt = parser.getAttributeValue(null, "lastPlayedAt")?.toLongOrNull() ?: 0L,
+      playCount = parser.getAttributeValue(null, "playCount")?.toIntOrNull() ?: 0,
+      lastPosition = parser.getAttributeValue(null, "lastPosition")?.toLongOrNull() ?: 0L,
+    )
+  }
+
+  private fun readRecentlyPlayed(parser: XmlPullParser): RecentlyPlayedEntity {
+    return RecentlyPlayedEntity(
+      id = 0,
+      filePath = parser.getAttributeValue(null, "filePath") ?: "",
+      fileName = parser.getAttributeValue(null, "fileName") ?: "",
+      videoTitle = parser.getAttributeValue(null, "videoTitle"),
+      duration = parser.getAttributeValue(null, "duration")?.toLongOrNull() ?: 0L,
+      fileSize = parser.getAttributeValue(null, "fileSize")?.toLongOrNull() ?: 0L,
+      width = parser.getAttributeValue(null, "width")?.toIntOrNull() ?: 0,
+      height = parser.getAttributeValue(null, "height")?.toIntOrNull() ?: 0,
+      timestamp = parser.getAttributeValue(null, "timestamp")?.toLongOrNull() ?: System.currentTimeMillis(),
+      launchSource = parser.getAttributeValue(null, "launchSource"),
+      playlistId = parser.getAttributeValue(null, "playlistId")?.toIntOrNull(),
+    )
+  }
+
   fun getDefaultExportFilename(): String {
     val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-    return "orvi_player_pro_settings_${dateFormat.format(Date())}.xml"
+    return "orvi_player_pro_backup_${dateFormat.format(Date())}.xml"
   }
 
   data class ImportStats(

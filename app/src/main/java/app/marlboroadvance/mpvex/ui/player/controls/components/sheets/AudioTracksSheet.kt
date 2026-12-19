@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AudioChannels
+import app.marlboroadvance.mpvex.preferences.AudioEqualizerPreset
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.ui.player.TrackNode
@@ -49,6 +50,7 @@ fun AudioTracksSheet(
 ) {
   val audioPreferences = koinInject<AudioPreferences>()
   val audioChannels by audioPreferences.audioChannels.collectAsState()
+  val audioEqPreset by audioPreferences.audioEqualizerPreset.collectAsState()
 
   GenericTracksSheet(
     tracks,
@@ -96,11 +98,33 @@ fun AudioTracksSheet(
                 if (it == AudioChannels.ReverseStereo) {
                   MPVLib.setPropertyString(AudioChannels.AutoSafe.property, AudioChannels.AutoSafe.value)
                 } else {
-                  MPVLib.setPropertyString(AudioChannels.ReverseStereo.property, "")
+                  MPVLib.setPropertyString(it.property, it.value)
                 }
-                MPVLib.setPropertyString(it.property, it.value)
+                MPVLib.setPropertyString("af", audioPreferences.buildAudioFilterChain(channels = it))
               },
               label = { Text(text = stringResource(id = it.title)) },
+              leadingIcon = null,
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
+        Text(
+          text = "Equalizer",
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(MaterialTheme.spacing.smaller))
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        ) {
+          items(AudioEqualizerPreset.entries) { preset ->
+            FilterChip(
+              selected = audioEqPreset == preset,
+              onClick = {
+                audioPreferences.audioEqualizerPreset.set(preset)
+                MPVLib.setPropertyString("af", audioPreferences.buildAudioFilterChain(eqPreset = preset))
+              },
+              label = { Text(text = preset.label) },
               leadingIcon = null,
             )
           }

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -300,6 +302,7 @@ fun PlayerControls(
         val playerPauseButton = createRef()
         val seekbar = createRef()
         val (playerUpdates) = createRefs()
+        val upNextOverlay = createRef()
 
         val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
         val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
@@ -1191,6 +1194,72 @@ fun PlayerControls(
             viewModel = viewModel,
             activity = activity,
           )
+        }
+
+        // Auto-Play Next countdown overlay
+        val autoplayNextVideo by playerPreferences.autoplayNextVideo.collectAsState()
+        val currentVideoKey = "${mediaTitle}_${duration ?: 0}"
+        var dismissedUpNextKey by remember { mutableStateOf<String?>(null) }
+        val dur = duration
+        val pos = position
+        val remainingSeconds = if (dur != null && pos != null && dur > 20) dur - pos else null
+        val showUpNext =
+          autoplayNextVideo &&
+            !areControlsLocked &&
+            viewModel.hasNext() &&
+            !viewModel.shouldRepeatCurrentFile() &&
+            remainingSeconds != null &&
+            remainingSeconds in 1..10 &&
+            dismissedUpNextKey != currentVideoKey
+
+        AnimatedVisibility(
+          visible = showUpNext,
+          enter = fadeIn(playerControlsEnterAnimationSpec()) + slideInVertically(playerControlsEnterAnimationSpec()) { it / 2 },
+          exit = fadeOut(playerControlsExitAnimationSpec()) + slideOutVertically(playerControlsExitAnimationSpec()) { it / 2 },
+          modifier =
+            Modifier.constrainAs(upNextOverlay) {
+              bottom.linkTo(parent.bottom, 76.dp)
+              end.linkTo(parent.end, spacing.large)
+            },
+        ) {
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            tonalElevation = 6.dp,
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.SkipNext,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+              )
+              Text(
+                text = "Up Next in ${remainingSeconds ?: 0}s",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+              )
+              TextButton(
+                onClick = { dismissedUpNextKey = currentVideoKey },
+              ) {
+                Text("Cancel")
+              }
+              Button(
+                onClick = {
+                  dismissedUpNextKey = currentVideoKey
+                  viewModel.playNext()
+                },
+              ) {
+                Text("Play Now")
+              }
+            }
+          }
         }
 
       }

@@ -48,6 +48,7 @@ import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.domain.anime4k.Anime4KManager
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.DecoderPreferences
+import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.PlayerSheet
 import app.marlboroadvance.mpvex.ui.theme.spacing
@@ -68,8 +69,10 @@ fun MoreSheet(
 ) {
   val advancedPreferences = koinInject<AdvancedPreferences>()
   val decoderPreferences = koinInject<DecoderPreferences>()
+  val playerPreferences = koinInject<PlayerPreferences>()
   val anime4kManager = koinInject<Anime4KManager>()
   val statisticsPage by advancedPreferences.enabledStatisticsPage.collectAsState()
+  val customSkipDuration by playerPreferences.customSkipDuration.collectAsState()
   
   val enableAnime4K by decoderPreferences.enableAnime4K.collectAsState()
   val anime4kMode by decoderPreferences.anime4kMode.collectAsState()
@@ -143,6 +146,27 @@ val scope = rememberCoroutineScope()
         }
       }
 
+
+      Text(
+        text = "Quick Skip",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
+      )
+      LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      ) {
+        val skipOptions = listOf(-customSkipDuration, 30, 60, customSkipDuration).distinct()
+        items(skipOptions) { delta ->
+          FilterChip(
+            selected = false,
+            onClick = {
+              MPVLib.command("seek", delta.toString(), "relative")
+            },
+            label = { Text(if (delta > 0) "+${delta}s" else "${delta}s") },
+            leadingIcon = null,
+          )
+        }
+      }
 
       Text(
         text = stringResource(R.string.player_sheets_stats_page_title),

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AudioChannels
+import app.marlboroadvance.mpvex.preferences.AudioEqualizerPreset
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
@@ -161,6 +162,22 @@ object AudioPreferencesScreen : Screen {
                 text = context.getString(audioChannel.title),
                 color = MaterialTheme.colorScheme.outline,
               ) 
+            },
+          )
+          
+          PreferenceDivider()
+          val audioEqualizerPreset by preferences.audioEqualizerPreset.collectAsState()
+          ListPreference(
+            value = audioEqualizerPreset,
+            onValueChange = { preferences.audioEqualizerPreset.set(it) },
+            values = AudioEqualizerPreset.entries,
+            valueToText = { AnnotatedString(it.label) },
+            title = { Text(text = "Equalizer Preset") },
+            summary = {
+              Text(
+                text = audioEqualizerPreset.label,
+                color = MaterialTheme.colorScheme.outline,
+              )
             },
           )
           

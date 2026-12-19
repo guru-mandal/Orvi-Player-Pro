@@ -255,10 +255,10 @@ object AdvancedPreferencesScreen : Screen {
           item {
             PreferenceCard {
               Preference(
-                title = { Text(text = "Export Settings") },
+                title = { Text(text = "Export Backup") },
                 summary = { 
                   Text(
-                    text = "Export settings to an XML file",
+                    text = "Export settings, network shares, playlists & history to XML",
                     color = MaterialTheme.colorScheme.outline,
                   ) 
                 },
@@ -277,10 +277,10 @@ object AdvancedPreferencesScreen : Screen {
               PreferenceDivider()
               
               Preference(
-                title = { Text(text = "Import Settings") },
+                title = { Text(text = "Import Backup") },
                 summary = { 
                   Text(
-                    text = "Import settings from an XML file",
+                    text = "Restore settings, network shares, playlists & history from XML",
                     color = MaterialTheme.colorScheme.outline,
                   ) 
                 },
