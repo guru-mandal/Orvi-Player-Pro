@@ -1,0 +1,101 @@
+# Modified for Orvi Player (2026-12-13).
+name: Orvi Player Pro Stable Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag (must match app versionName)'
+        required: true
+        default: 'v1.3.1'
+        type: string
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: orvi-player-pro-stable-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate version and signing configuration
+        env:
+          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          app_version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          test "$RELEASE_TAG" = "v$app_version"
+          for secret in SIGNING_KEYSTORE SIGNING_KEY_ALIAS SIGNING_STORE_PASSWORD KEY_PASSWORD; do
+            if [[ -z "${!secret}" ]]; then
+              echo "::error::Missing required signing secret: $secret"
+              exit 1
+            fi
+          done
+          echo "VERSION_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-36.1" "build-tools;34.0.0"
+      - name: Build release APKs
+        run: bash gradlew assembleStandardRelease --stacktrace
+      - name: Sign and verify APKs
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$keystore"
+          mkdir -p release-apks
+          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          for abi in arm64-v8a armeabi-v7a universal x86 x86_64; do
+            src="app/build/outputs/apk/standard/release/app-standard-${abi}-release-unsigned.apk"
+            dst="release-apks/Orvi-Player-Pro-${abi}-${VERSION_TAG}.apk"
+            test -s "$src"
+            "$signer" sign --ks "$keystore" --ks-key-alias "$SIGNING_KEY_ALIAS" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$dst" "$src"
+            "$signer" verify --verbose "$dst"
+          done
+          (cd release-apks && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.VERSION_TAG }}
+          name: Orvi Player Pro ${{ env.VERSION_TAG }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Orvi Player Pro Android media player.
+            Choose arm64-v8a for most modern Android phones or universal for broad compatibility.
+            All APKs are signed with the same release key. SHA-256 checksums are included.
+          files: release-apks/*
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+          make_latest: true
