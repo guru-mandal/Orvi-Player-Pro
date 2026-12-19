@@ -1,7 +1,36 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#00000000" android:strokeColor="#54DBFF"
-        android:strokeWidth="5" android:pathData="M54,29 A25,25 0,1 1,54 79 A25,25 0,1 1,54 29" />
-    <path android:fillColor="#FFFFFF" android:pathData="M47,40 L68,54 L47,68 Z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner halo circle -->
+    <path
+        android:fillColor="#162340"
+        android:pathData="M54,24 A30,30 0,1 1,54 84 A30,30 0,1 1,54 24 Z" />
+    <!-- Primary cyan orbit arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M54,26 A28,28 0,1 1,30 68" />
+    <!-- Secondary indigo accent arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#818CF8"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M28,44 A28,28 0,0 1,46 27" />
+    <!-- Play glyph -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M46,38.5 L70,54 L46,69.5 Z" />
+    <!-- Cyan bevel accent on play edge -->
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M46,38.5 L70,54 L46,47 Z" />
+    <!-- Pro gold diamond badge -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M75,27 L80,32 L75,37 L70,32 Z" />
 </vector>

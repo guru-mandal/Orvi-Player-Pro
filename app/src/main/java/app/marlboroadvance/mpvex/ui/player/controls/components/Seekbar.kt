@@ -1,5 +1,9 @@
 package app.marlboroadvance.mpvex.ui.player.controls.components
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -7,21 +11,26 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.material3.Slider
@@ -31,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,17 +49,25 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.background
@@ -62,9 +80,12 @@ import dev.vivvvek.seeker.Segment
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 @Composable
 fun SeekbarWithTimers(
@@ -80,11 +101,55 @@ fun SeekbarWithTimers(
   seekbarStyle: SeekbarStyle = SeekbarStyle.Wavy,
   loopStart: Float? = null,
   loopEnd: Float? = null,
+  videoPath: String? = null,
   modifier: Modifier = Modifier,
 ) {
   val clickEvent = LocalPlayerButtonsClickEvent.current
+  val context = LocalContext.current
+  val density = LocalDensity.current
   var isUserInteracting by remember { mutableStateOf(false) }
   var userPosition by remember { mutableFloatStateOf(position) }
+  var trackWidthPx by remember { mutableIntStateOf(0) }
+  var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+  // Debounced thumbnail preview extraction while scrubbing local videos
+  LaunchedEffect(isUserInteracting, (userPosition * 2f).toInt(), videoPath) {
+    if (!isUserInteracting) {
+      previewBitmap = null
+      return@LaunchedEffect
+    }
+    val path = videoPath?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    val isNetwork = listOf("http://", "https://", "rtsp://", "rtmp://", "smb://", "ftp://", "dav://", "davs://", "fd://")
+      .any { path.startsWith(it, ignoreCase = true) }
+    if (isNetwork) {
+      previewBitmap = null
+      return@LaunchedEffect
+    }
+    delay(90)
+    val timeUs = (userPosition.coerceAtLeast(0f) * 1_000_000f).toLong()
+    val frame = withContext(Dispatchers.IO) {
+      val retriever = MediaMetadataRetriever()
+      try {
+        if (path.startsWith("content://", ignoreCase = true)) {
+          retriever.setDataSource(context, Uri.parse(path))
+        } else {
+          retriever.setDataSource(path)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+          retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 256, 144)
+        } else {
+          retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        }
+      } catch (_: Exception) {
+        null
+      } finally {
+        runCatching { retriever.release() }
+      }
+    }
+    if (isUserInteracting) {
+      previewBitmap = frame
+    }
+  }
 
   // Animated position for smooth transitions
   val animatedPosition = remember { Animatable(position) }
@@ -127,9 +192,56 @@ fun SeekbarWithTimers(
         Modifier
           .weight(1f)
           .height(48.dp)
+          .onSizeChanged { trackWidthPx = it.width }
           .padding(vertical = 8.dp), // Add vertical padding for larger touch area
       contentAlignment = Alignment.Center,
     ) {
+      // Floating thumbnail & timestamp preview bubble while scrubbing
+      if (isUserInteracting && duration > 0f && trackWidthPx > 0) {
+        val fraction = (userPosition / duration).coerceIn(0f, 1f)
+        val hasThumb = previewBitmap != null
+        val bubbleWidthPx = with(density) { (if (hasThumb) 144.dp else 80.dp).roundToPx() }
+        val bubbleHeightPx = with(density) { (if (hasThumb) 114.dp else 36.dp).roundToPx() }
+        val rawX = (fraction * trackWidthPx - bubbleWidthPx / 2f).roundToInt()
+        val clampedX = rawX.coerceIn(0, (trackWidthPx - bubbleWidthPx).coerceAtLeast(0))
+        val yOffset = -bubbleHeightPx - with(density) { 12.dp.roundToPx() }
+
+        Surface(
+          modifier =
+            Modifier
+              .align(Alignment.TopStart)
+              .offset { IntOffset(clampedX, yOffset) },
+          shape = RoundedCornerShape(10.dp),
+          color = Color.Black.copy(alpha = 0.86f),
+          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+          shadowElevation = 8.dp,
+        ) {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(4.dp),
+          ) {
+            previewBitmap?.let { bmp ->
+              Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                  Modifier
+                    .width(136.dp)
+                    .height(76.dp)
+                    .clip(RoundedCornerShape(6.dp)),
+              )
+            }
+            Text(
+              text = Utils.prettyTime(userPosition.toInt(), false),
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.SemiBold,
+              color = Color.White,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
+      }
       // Invisible expanded touch area
       Box(
         modifier = Modifier

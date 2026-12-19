@@ -931,6 +931,7 @@ fun PlayerControls(
             seekbarStyle = seekbarStyle,
             loopStart = abLoopA?.toFloat(),
             loopEnd = abLoopB?.toFloat(),
+            videoPath = MPVLib.getPropertyString("path"),
           )
         }
 
