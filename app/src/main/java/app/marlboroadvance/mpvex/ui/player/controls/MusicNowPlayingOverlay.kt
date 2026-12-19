@@ -179,7 +179,7 @@ fun MusicNowPlayingOverlay(
   var formatBadge by remember(mediaPath, mediaTitle) { mutableStateOf<AudioFormatBadge?>(null) }
   val outputDevice = rememberAudioOutput(context)
   var previousOutput by remember { mutableStateOf<AudioOutputInfo?>(null) }
-  // Keep the ten-second device display across track changes, as in OrviTune.
+  // Alternate format and the current output name automatically, across track changes.
   var showOutput by remember { mutableStateOf(false) }
   var showMenuSheet by remember { mutableStateOf(false) }
   var showSlowedDialog by remember { mutableStateOf(false) }
@@ -211,13 +211,12 @@ fun MusicNowPlayingOverlay(
     }
   }
   LaunchedEffect(outputDevice) {
-    if (previousOutput != outputDevice && (previousOutput != null || outputDevice.external)) showOutput = true
+    // Begin with the format on the phone; a new route immediately shows its name.
+    showOutput = previousOutput != outputDevice && (previousOutput != null || outputDevice.external)
     previousOutput = outputDevice
-  }
-  LaunchedEffect(showOutput, outputDevice) {
-    if (showOutput) {
-      delay(10_000)
-      showOutput = false
+    while (isActive) {
+      delay(5_000)
+      showOutput = !showOutput
     }
   }
 
@@ -494,7 +493,6 @@ fun MusicNowPlayingOverlay(
         accent = remember(metadata.artwork) { artworkBadgeAccent(metadata.artwork) },
         outputDevice = outputDevice,
         showOutput = showOutput,
-        onClick = { showOutput = !showOutput },
       )
 
       Spacer(modifier = Modifier.height(8.dp))
@@ -718,7 +716,6 @@ private data class TransportFrame(
   val y: Float = 0f,
   val alpha: Float = 1f,
   val scale: Float = 1f,
-  val rotation: Float = 0f,
 )
 
 private fun motionPart(t: Float, start: Float, end: Float): Float {
@@ -754,31 +751,12 @@ private fun transportFrame(t: Float, index: Int, direction: Int, distance: Float
   return TransportFrame(x = x, alpha = 1f - fade, scale = motionMix(scale, .55f, fade))
 }
 
-// Same 350 ms morph and icon swap point as the OrviTune Java player.
-private const val PlayMorphSwap = 120f / 350f
-
-private fun playMorphFrame(t: Float): TransportFrame {
-  if (t >= 1f) return TransportFrame()
-  if (t < PlayMorphSwap) {
-    val out = motionPart(t, 0f, PlayMorphSwap)
-    return TransportFrame(alpha = 1f - out, scale = motionMix(1f, .35f, out), rotation = -12f * out)
-  }
-  val enter = motionPart(t, PlayMorphSwap, .79f)
-  val settle = motionPart(t, .79f, 1f)
-  return TransportFrame(
-    alpha = enter,
-    scale = motionMix(.38f, 1.16f, enter) - .16f * settle,
-    rotation = motionMix(12f, -3f, enter) + 3f * settle,
-  )
-}
-
 private fun Modifier.transportMotion(frame: TransportFrame) = graphicsLayer {
   translationX = frame.x
   translationY = frame.y
   alpha = frame.alpha
   scaleX = frame.scale
   scaleY = frame.scale
-  rotationZ = frame.rotation
   clip = false
 }
 
@@ -793,14 +771,12 @@ private fun MusicTransportControls(
   var direction by remember { mutableStateOf(0) }
   var sequence by remember { mutableStateOf(0L) }
   var startedSequence by remember { mutableStateOf(0L) }
-  var oldPaused by remember { mutableStateOf(paused) }
   val progress = remember { Animatable(1f) }
   LaunchedEffect(sequence) {
     if (sequence != 0L) {
-      val duration = if (direction == 0) 350 else 1200
       progress.snapTo(0f)
       startedSequence = sequence
-      progress.animateTo(1f, animationSpec = tween(duration, easing = LinearEasing))
+      progress.animateTo(1f, animationSpec = tween(1200, easing = LinearEasing))
     }
   }
   BoxWithConstraints(modifier = modifier.height(80.dp)) {
@@ -809,9 +785,7 @@ private fun MusicTransportControls(
     val dp = density.density
     val t = if (sequence != startedSequence) 0f else progress.value
     val previous = transportFrame(t, 0, direction, distance, dp)
-    val morphing = direction == 0 && sequence != 0L && t < 1f
-    val play = if (morphing) playMorphFrame(t) else transportFrame(t, 1, direction, distance, dp)
-    val shownPaused = if (morphing && t < PlayMorphSwap) oldPaused else paused
+    val play = transportFrame(t, 1, direction, distance, dp)
     val next = transportFrame(t, 2, direction, distance, dp)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -833,18 +807,13 @@ private fun MusicTransportControls(
           modifier = Modifier.transportMotion(play)
             .size(72.dp)
             .clip(RoundedCornerShape(22.dp))
-            .clickable(enabled = play.alpha > .6f) {
-              oldPaused = paused
-              direction = 0
-              sequence++
-              onPlayPause()
-            },
+            .clickable(enabled = play.alpha > .6f, onClick = onPlayPause),
           shape = RoundedCornerShape(22.dp),
           color = MusicTeal,
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
-              imageVector = if (shownPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+              imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
               contentDescription = if (paused) "Play" else "Pause",
               tint = MusicOnTeal,
               modifier = Modifier.size(36.dp),
@@ -878,13 +847,11 @@ private fun MusicQualityBadge(
   accent: Color,
   outputDevice: AudioOutputInfo,
   showOutput: Boolean,
-  onClick: () -> Unit,
 ) {
   Surface(
     modifier = Modifier
       .widthIn(max = 500.dp)
-      .clip(CircleShape)
-      .clickable(onClick = onClick),
+      .clip(CircleShape),
     shape = CircleShape,
     color = accent.copy(alpha = 0.15f),
     border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.42f)),
@@ -897,7 +864,7 @@ private fun MusicQualityBadge(
       MusicQualityBars(playing, accent)
       val shift = with(LocalDensity.current) { 6.dp.roundToPx() }
       // Device name (including route changes) slides into the pill, then the
-      // format returns automatically after ten seconds without affecting playback.
+      // format and route alternate every five seconds without affecting playback.
       AnimatedContent(
         targetState = if (showOutput) outputDevice.name else null,
         modifier = Modifier.weight(1f, fill = false),
