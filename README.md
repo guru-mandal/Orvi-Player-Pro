@@ -13,6 +13,9 @@
 - **Seekbar Thumbnail Preview** while scrubbing local videos
 - **Scene Bookmarks** — save, rename, delete, and jump to favorite timestamps
 - **Subtitle Touch Gestures** — pinch to resize and drag vertically to reposition subtitles live
+- **Subtitle Character Encoding** (`Auto`, `UTF-8`, `Win-1252`, `Win-1256`, `Win-1251`, `ISO-8859-1`, `GB18030`, `Shift_JIS`) with instant reload
+- **Night Mode (Loudness Normalization)** quick toggle right inside the Audio Track sheet
+- **Quick Tools**: **Jump to Time** (`HH:MM:SS`), **Deinterlace** (`Off` / `Auto` / `On`), and **Play as Audio** (background playback)
 - **Dual Subtitles**, custom fonts, live delay adjustment, and styling
 - **Live Clock & Battery HUD**, **Quick Skip Intro**, and **Smart Up Next Countdown**
 - **A–B Loop**, **Frame Navigation**, **Frame Snapshot**, **Mirror/Flip**, and **Anime4K Shaders**
@@ -96,8 +99,8 @@ To enable automatic signing for release builds in GitHub Actions, configure thes
 2. Commit the changes
 3. Create and push a tag:
    ```bash
-   git tag -a v2.7.0 -m "Release version 2.7.0"
-   git push origin v2.7.0
+   git tag -a v2.8.0 -m "Release version 2.8.0"
+   git push origin v2.8.0
    ```
 4. GitHub Actions will build, sign, verify, and publish the release APKs.
 

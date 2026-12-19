@@ -45,6 +45,21 @@ class SubtitlesPreferences(
   val pickerPath = preferenceStore.getString("sub_picker_path")
   
   val subtitleSaveFolder = preferenceStore.getString("sub_save_folder", "")
+  val subtitleEncoding = preferenceStore.getString("sub_codepage", "auto")
+}
+
+enum class SubtitleEncoding(
+  val label: String,
+  val codepage: String,
+) {
+  Auto("Auto", "auto"),
+  Utf8("UTF-8", "utf-8"),
+  Windows1252("Win-1252", "windows-1252"),
+  Windows1256("Win-1256", "windows-1256"),
+  Windows1251("Win-1251", "windows-1251"),
+  Iso88591("ISO-8859-1", "iso-8859-1"),
+  Gb18030("GB18030", "gb18030"),
+  ShiftJis("Shift_JIS", "shift_jis"),
 }
 
 enum class SubtitleJustification(

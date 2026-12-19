@@ -2,6 +2,8 @@ package app.marlboroadvance.mpvex.ui.player.controls.components.sheets
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -12,7 +14,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.preferences.SubtitleEncoding
 import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
+import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.ui.player.TrackNode
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import `is`.xyz.mpv.MPVLib
@@ -116,6 +120,7 @@ fun SubtitlesSheet(
     footer = {
       var liveScale by remember { mutableFloatStateOf(MPVLib.getPropertyFloat("sub-scale") ?: subtitlesPreferences.subScale.get()) }
       var livePos by remember { mutableFloatStateOf((MPVLib.getPropertyInt("sub-pos") ?: subtitlesPreferences.subPos.get()).toFloat()) }
+      val selectedEncoding by subtitlesPreferences.subtitleEncoding.collectAsState()
 
       Column(
         modifier = Modifier
@@ -173,6 +178,30 @@ fun SubtitlesSheet(
             modifier = Modifier.weight(1f),
           )
           Text("${livePos.toInt()}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = "Text Encoding",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        ) {
+          items(SubtitleEncoding.entries) { encoding ->
+            FilterChip(
+              selected = selectedEncoding.equals(encoding.codepage, ignoreCase = true),
+              onClick = {
+                subtitlesPreferences.subtitleEncoding.set(encoding.codepage)
+                MPVLib.setPropertyString("sub-codepage", encoding.codepage)
+                val activeSid = MPVLib.getPropertyInt("sid") ?: 0
+                if (activeSid > 0) {
+                  MPVLib.command("sub-reload")
+                }
+              },
+              label = { Text(encoding.label) },
+            )
+          }
         }
         Spacer(modifier = Modifier.height(MaterialTheme.spacing.smaller))
       }

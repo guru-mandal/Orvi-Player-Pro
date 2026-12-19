@@ -254,6 +254,8 @@ class MPVView(
 
     val fontsDirPath = "${context.filesDir.path}/fonts/"
     MPVLib.setOptionString("sub-fonts-dir", fontsDirPath)
+    val subCodepage = subtitlesPreferences.subtitleEncoding.get().ifBlank { "auto" }
+    MPVLib.setOptionString("sub-codepage", subCodepage)
     
     // Delay and speed for both primary and secondary
     val subDelay = (subtitlesPreferences.defaultSubDelay.get() / 1000.0).toString()

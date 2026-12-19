@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +59,7 @@ fun AudioTracksSheet(
   val audioPreferences = koinInject<AudioPreferences>()
   val audioChannels by audioPreferences.audioChannels.collectAsState()
   val audioEqPreset by audioPreferences.audioEqualizerPreset.collectAsState()
+  val volumeNormalization by audioPreferences.volumeNormalization.collectAsState()
 
   GenericTracksSheet(
     tracks,
@@ -113,6 +115,39 @@ fun AudioTracksSheet(
               leadingIcon = null,
             )
           }
+        }
+        Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+              val newVal = !volumeNormalization
+              audioPreferences.volumeNormalization.set(newVal)
+              MPVLib.setPropertyString("af", audioPreferences.buildAudioFilterChain(normalize = newVal))
+            }
+            .padding(vertical = MaterialTheme.spacing.extraSmall),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = "Night Mode",
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = "Normalize loudness — boost quiet dialogue & soften loud effects",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = volumeNormalization,
+            onCheckedChange = { newVal ->
+              audioPreferences.volumeNormalization.set(newVal)
+              MPVLib.setPropertyString("af", audioPreferences.buildAudioFilterChain(normalize = newVal))
+            },
+          )
         }
         Spacer(modifier = Modifier.height(MaterialTheme.spacing.medium))
         Text(

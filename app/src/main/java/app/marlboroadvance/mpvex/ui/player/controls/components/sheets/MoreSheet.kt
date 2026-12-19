@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
@@ -54,6 +56,7 @@ import app.marlboroadvance.mpvex.preferences.DecoderPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.components.PlayerSheet
+import app.marlboroadvance.mpvex.ui.player.PlayerActivity
 import app.marlboroadvance.mpvex.ui.theme.spacing
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.Dispatchers
@@ -167,6 +170,126 @@ val scope = rememberCoroutineScope()
             },
             label = { Text(if (delta > 0) "+${delta}s" else "${delta}s") },
             leadingIcon = null,
+          )
+        }
+      }
+
+      Text(
+        text = "Quick Tools",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
+      )
+      var showJumpToTimeDialog by remember { mutableStateOf(false) }
+      LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      ) {
+        item {
+          FilterChip(
+            selected = false,
+            onClick = { showJumpToTimeDialog = true },
+            leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null) },
+            label = { Text("Jump to Time") },
+          )
+        }
+        item {
+          FilterChip(
+            selected = false,
+            onClick = {
+              onDismissRequest()
+              (context as? PlayerActivity)?.triggerBackgroundPlayback()
+            },
+            leadingIcon = { Icon(Icons.Filled.Headset, contentDescription = null) },
+            label = { Text("Play as Audio") },
+          )
+        }
+      }
+
+      if (showJumpToTimeDialog) {
+        val currentPos = MPVLib.getPropertyInt("time-pos") ?: 0
+        val durationSec = MPVLib.getPropertyInt("duration") ?: 0
+        var timeInput by remember { mutableStateOf(DateUtils.formatElapsedTime(currentPos.toLong())) }
+        var timeError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+          onDismissRequest = { showJumpToTimeDialog = false },
+          title = { Text("Jump to Time") },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              OutlinedTextField(
+                value = timeInput,
+                onValueChange = {
+                  timeInput = it
+                  timeError = null
+                },
+                label = { Text("HH:MM:SS, MM:SS, or seconds") },
+                supportingText = {
+                  val text = timeError
+                    ?: if (durationSec > 0) "Duration: ${DateUtils.formatElapsedTime(durationSec.toLong())}" else "e.g. 1:15:30 or 45:20"
+                  Text(text)
+                },
+                isError = timeError != null,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          },
+          confirmButton = {
+            TextButton(
+              onClick = {
+                val parsed = parseJumpTimeSeconds(timeInput)
+                if (parsed == null) {
+                  timeError = "Enter a valid time (e.g. 12:30 or 1:05:00)"
+                } else {
+                  val target = if (durationSec > 0) parsed.coerceIn(0, durationSec) else parsed.coerceAtLeast(0)
+                  MPVLib.command("seek", target.toString(), "absolute")
+                  showJumpToTimeDialog = false
+                  onDismissRequest()
+                }
+              },
+            ) {
+              Text("Jump")
+            }
+          },
+          dismissButton = {
+            TextButton(onClick = { showJumpToTimeDialog = false }) {
+              Text("Cancel")
+            }
+          },
+        )
+      }
+
+      Text(
+        text = "Deinterlace",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
+      )
+      var deinterlaceMode by remember {
+        mutableStateOf(
+          when (MPVLib.getPropertyString("deinterlace")?.lowercase()) {
+            "yes", "true" -> "yes"
+            "no", "false" -> "no"
+            else -> "auto"
+          },
+        )
+      }
+      val deinterlaceOptions = remember {
+        listOf(
+          "Off" to "no",
+          "Auto" to "auto",
+          "On" to "yes",
+        )
+      }
+      LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      ) {
+        items(deinterlaceOptions) { (label, value) ->
+          FilterChip(
+            selected = deinterlaceMode == value,
+            onClick = {
+              deinterlaceMode = value
+              MPVLib.setPropertyString("deinterlace", value)
+            },
+            label = { Text(label) },
           )
         }
       }
@@ -411,6 +534,30 @@ val scope = rememberCoroutineScope()
       }
     }
   }
+}
+
+private fun parseJumpTimeSeconds(input: String): Int? {
+  val trimmed = input.trim()
+  if (trimmed.isEmpty()) return null
+  val parts = trimmed.split(":")
+  val seconds: Long = when (parts.size) {
+    1 -> parts[0].trim().toLongOrNull() ?: return null
+    2 -> {
+      val m = parts[0].trim().toLongOrNull() ?: return null
+      val s = parts[1].trim().toLongOrNull() ?: return null
+      if (m < 0 || s < 0) return null
+      m * 60 + s
+    }
+    3 -> {
+      val h = parts[0].trim().toLongOrNull() ?: return null
+      val m = parts[1].trim().toLongOrNull() ?: return null
+      val s = parts[2].trim().toLongOrNull() ?: return null
+      if (h < 0 || m < 0 || s < 0) return null
+      h * 3600 + m * 60 + s
+    }
+    else -> return null
+  }
+  return seconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
