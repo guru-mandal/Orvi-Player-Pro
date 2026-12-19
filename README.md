@@ -35,6 +35,10 @@ Download signed APKs from the [Orvi Player Pro releases page](https://github.com
 ## Showcase
 
 <div align="center">
+  <img src="docs/screenshots/video-player.webp" width="98%" alt="Orvi Player Pro Landscape Video Player" />
+</div>
+
+<div align="center">
   <img src="docs/screenshots/home.webp" width="31%" alt="Orvi Player Pro Home" />
   <img src="docs/screenshots/music-player.webp" width="31%" alt="Orvi Player Pro Fullscreen Music Player" />
   <img src="docs/screenshots/about.webp" width="31%" alt="Orvi Player Pro About v2.6.2" />
