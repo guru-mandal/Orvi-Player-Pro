@@ -1,6 +1,14 @@
 package app.marlboroadvance.mpvex.ui.player.controls
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.provider.MediaStore
+import android.text.format.DateFormat
+import android.util.LruCache
+import android.util.Size as AndroidSize
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
@@ -51,6 +59,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -108,6 +118,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -124,6 +135,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import java.io.File
+import java.util.Date
 import java.util.Locale
 
 private val MusicBg = Color(0xFF0F1514)
@@ -159,6 +172,7 @@ fun MusicNowPlayingOverlay(
   playbackSpeed: Float,
   onBackPress: () -> Unit,
   onOpenAudioSheet: () -> Unit,
+  onOpenPlaylist: () -> Unit,
   onOpenMoreSheet: () -> Unit,
   onSeek: (Float) -> Unit,
   onSeekFinished: () -> Unit,
@@ -175,7 +189,11 @@ fun MusicNowPlayingOverlay(
   val slowedBass by audioPreferences.slowedBass.collectPrefAsState()
   val slowedKeepPitch by audioPreferences.slowedKeepPitch.collectPrefAsState()
 
-  var metadata by remember(mediaPath) { mutableStateOf(AudioMetadataInfo()) }
+  // Keep metadata keyed by the original URI, not recycled mpv fd paths.
+  val artworkSource = activity?.musicSourceUri ?: mediaPath
+  var metadata by remember(artworkSource) {
+    mutableStateOf(artworkSource?.let { musicArtworkCache.get(it) } ?: AudioMetadataInfo())
+  }
   var formatBadge by remember(mediaPath, mediaTitle) { mutableStateOf<AudioFormatBadge?>(null) }
   val outputDevice = rememberAudioOutput(context)
   var previousOutput by remember { mutableStateOf<AudioOutputInfo?>(null) }
@@ -194,12 +212,20 @@ fun MusicNowPlayingOverlay(
   val trackKey = mediaPath ?: mediaTitle
   val isFavorite = trackKey in favorites
 
-  LaunchedEffect(mediaPath) {
-    val path = mediaPath?.takeIf { it.isNotBlank() }
-    metadata = if (path == null) {
-      AudioMetadataInfo()
-    } else {
-      withContext(Dispatchers.IO) { extractAudioMetadata(context, path) }
+  LaunchedEffect(artworkSource) {
+    val source = artworkSource?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    val cached = musicArtworkCache.get(source)
+    if (cached != null) {
+      metadata = cached
+      return@LaunchedEffect
+    }
+    val appContext = context.applicationContext
+    val loaded = withContext(Dispatchers.IO) { loadAndCacheAudioMetadata(appContext, source) }
+    metadata = loaded
+    // Retry a transient provider/decoder failure once. Missing art is not cached.
+    if (loaded.artwork == null && loaded.artist == null && loaded.album == null && isLocalArtworkSource(source)) {
+      delay(400)
+      metadata = withContext(Dispatchers.IO) { loadAndCacheAudioMetadata(appContext, source) }
     }
   }
 
@@ -248,7 +274,7 @@ fun MusicNowPlayingOverlay(
       .fillMaxSize()
       .background(MusicBg),
   ) {
-    val artworkHeight = (maxHeight * 0.39f).coerceIn(140.dp, 420.dp)
+    val artworkHeight = (maxHeight * 0.36f).coerceIn(120.dp, 420.dp)
     val art = metadata.artwork
     if (art != null) {
       // Edge-to-edge art behind the entire screen; shading keeps controls legible.
@@ -282,53 +308,67 @@ fun MusicNowPlayingOverlay(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Top Bar: Back · "Music" pill · Equalizer icon · 3-dot Menu
+      // Match the video player's queue position and filename pill.
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        IconButton(onClick = onBackPress) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back",
-            tint = Color.White,
-          )
+        Surface(
+          onClick = onBackPress,
+          modifier = Modifier.size(44.dp),
+          shape = CircleShape,
+          color = Color.Black.copy(alpha = 0.45f),
+          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+          }
         }
 
         Surface(
-          shape = RoundedCornerShape(50),
-          color = MusicSurface,
+          modifier = Modifier.weight(1f).height(44.dp)
+            .clip(CircleShape)
+            .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = onOpenPlaylist),
+          shape = CircleShape,
+          color = MusicSurface.copy(alpha = 0.9f),
           border = BorderStroke(1.dp, MusicSurfaceBorder),
         ) {
-          Text(
-            text = "Music",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-          )
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Text(
+              text = viewModel.getPlaylistInfo() ?: "1/1",
+              color = MaterialTheme.colorScheme.primary,
+              fontFamily = FontFamily.Monospace,
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+            )
+            Text("•", color = Color.White)
+            Text(
+              text = activity?.musicFileName?.takeIf { it.isNotBlank() } ?: mediaTitle.ifBlank { "Audio Track" },
+              color = Color.White,
+              fontFamily = FontFamily.Monospace,
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+          }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = onOpenAudioSheet) {
-            Icon(
-              imageVector = Icons.Filled.GraphicEq,
-              contentDescription = "Equalizer",
-              tint = Color.White,
-            )
-          }
-          IconButton(onClick = { showMenuSheet = true }) {
-            Icon(
-              imageVector = Icons.Filled.MoreVert,
-              contentDescription = "More options",
-              tint = Color.White,
-            )
-          }
+        IconButton(onClick = onOpenAudioSheet, modifier = Modifier.size(44.dp)) {
+          Icon(Icons.Filled.GraphicEq, "Equalizer", tint = Color.White)
+        }
+        IconButton(onClick = { showMenuSheet = true }, modifier = Modifier.size(44.dp)) {
+          Icon(Icons.Filled.MoreVert, "More options", tint = Color.White)
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
+      MusicStatusHud(modifier = Modifier.align(Alignment.End).padding(top = 6.dp))
+      Spacer(modifier = Modifier.height(6.dp))
 
       // The artwork occupies the screen itself, rather than a rounded thumbnail.
       Box(
@@ -707,6 +747,61 @@ fun MusicNowPlayingOverlay(
         }
       },
     )
+  }
+}
+
+
+// Same live clock and battery styling as the video player.
+@Composable
+private fun MusicStatusHud(modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  var batteryPct by remember { mutableStateOf(-1) }
+  var isCharging by remember { mutableStateOf(false) }
+  var clockText by remember { mutableStateOf(DateFormat.getTimeFormat(context).format(Date())) }
+  DisposableEffect(context) {
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context?, intent: Intent?) {
+        if (intent == null) return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level >= 0 && scale > 0) batteryPct = (level * 100 / scale).coerceIn(0, 100)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+          status == BatteryManager.BATTERY_STATUS_FULL
+      }
+    }
+    context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    onDispose { runCatching { context.unregisterReceiver(receiver) } }
+  }
+  LaunchedEffect(context) {
+    while (isActive) {
+      clockText = DateFormat.getTimeFormat(context).format(Date())
+      delay(15_000L)
+    }
+  }
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(12.dp),
+    color = Color.Black.copy(alpha = 0.55f),
+    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text(clockText, style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold, color = Color.White)
+      if (batteryPct in 0..100) {
+        Icon(
+          imageVector = if (isCharging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd,
+          contentDescription = if (isCharging) "Charging" else "Battery",
+          tint = if (batteryPct <= 15 && !isCharging) Color(0xFFF87171) else Color.White,
+          modifier = Modifier.size(14.dp),
+        )
+        Text("$batteryPct%", style = MaterialTheme.typography.labelSmall, color = Color.White)
+      }
+    }
   }
 }
 
@@ -1155,26 +1250,120 @@ private fun readAudioOutput(context: Context, audio: AudioManager): AudioOutputI
   }.getOrDefault(fallback)
 }
 
-private fun extractAudioMetadata(context: Context, path: String): AudioMetadataInfo {
-  val isNetwork = listOf("http://", "https://", "rtsp://", "rtmp://", "smb://", "ftp://", "dav://", "davs://")
-    .any { path.startsWith(it, ignoreCase = true) }
-  if (isNetwork) return AudioMetadataInfo()
+// Bounded process cache: revisiting tracks does not repeatedly decode large covers.
+private val musicArtworkCache = object : LruCache<String, AudioMetadataInfo>(32 * 1024 * 1024) {
+  override fun sizeOf(key: String, value: AudioMetadataInfo): Int =
+    (value.artwork?.allocationByteCount ?: 0) + 256
+}
 
+private fun isLocalArtworkSource(source: String): Boolean =
+  source.startsWith("/") || source.startsWith("content://", ignoreCase = true) ||
+    source.startsWith("file://", ignoreCase = true)
+
+private fun loadAndCacheAudioMetadata(context: Context, source: String): AudioMetadataInfo {
+  musicArtworkCache.get(source)?.let { return it }
+  val result = extractAudioMetadata(context, source)
+  // Do not permanently cache a failed cover lookup.
+  if (result.artwork != null) musicArtworkCache.put(source, result)
+  return result
+}
+
+private const val MaxArtworkDimension = 1536
+
+private fun artworkSampleSize(width: Int, height: Int): Int {
+  var sample = 1
+  while (maxOf(width, height) / sample > MaxArtworkDimension) sample *= 2
+  return sample
+}
+
+private fun decodeEmbeddedArtwork(bytes: ByteArray): Bitmap? {
+  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+  BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+  if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+  val options = BitmapFactory.Options().apply {
+    inSampleSize = artworkSampleSize(bounds.outWidth, bounds.outHeight)
+    inPreferredConfig = Bitmap.Config.ARGB_8888
+  }
+  return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+private fun decodeCoverFile(file: File): Bitmap? {
+  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+  BitmapFactory.decodeFile(file.absolutePath, bounds)
+  if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+  return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+    inSampleSize = artworkSampleSize(bounds.outWidth, bounds.outHeight)
+    inPreferredConfig = Bitmap.Config.ARGB_8888
+  })
+}
+
+private fun extractAudioMetadata(context: Context, source: String): AudioMetadataInfo {
+  if (!isLocalArtworkSource(source)) return AudioMetadataInfo()
+  val uri = Uri.parse(source)
+  val isContent = uri.scheme == "content"
+  val filePath = when {
+    uri.scheme == "file" -> uri.path
+    source.startsWith("/") -> source
+    else -> null
+  }
+  var artist: String? = null
+  var album: String? = null
+  var artwork: Bitmap? = null
   val retriever = MediaMetadataRetriever()
-  return try {
-    if (path.startsWith("content://", ignoreCase = true)) {
-      retriever.setDataSource(context, Uri.parse(path))
-    } else {
-      retriever.setDataSource(path)
+  try {
+    if (isContent) {
+      retriever.setDataSource(context, uri)
+    } else if (filePath != null) {
+      retriever.setDataSource(filePath)
     }
-    val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-    val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-    val artBytes = retriever.embeddedPicture
-    val artwork = artBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-    AudioMetadataInfo(artist = artist, album = album, artwork = artwork)
+    artist = runCatching { retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) }.getOrNull()
+    album = runCatching { retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) }.getOrNull()
+    artwork = runCatching { retriever.embeddedPicture?.let(::decodeEmbeddedArtwork) }.getOrNull()
   } catch (_: Exception) {
-    AudioMetadataInfo()
+    // The MediaStore/sidecar fallback below can still recover an image.
   } finally {
     runCatching { retriever.release() }
   }
+
+  if (isContent) {
+    // Some providers supply album art and tags separately from embedded metadata.
+    if (artist == null || album == null) {
+      runCatching {
+        context.contentResolver.query(
+          uri, arrayOf(MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM),
+          null, null, null,
+        )?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            if (artist == null) artist = cursor.getString(0)
+            if (album == null) album = cursor.getString(1)
+          }
+        }
+      }
+    }
+    if (artwork == null && Build.VERSION.SDK_INT >= 29) {
+      artwork = runCatching {
+        context.contentResolver.loadThumbnail(uri, AndroidSize(MaxArtworkDimension, MaxArtworkDimension), null)
+          .let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+      }.getOrNull()
+    }
+  }
+
+  if (artwork == null && filePath != null && !filePath.startsWith("/proc/")) {
+    // Common companion covers for songs without embedded pictures.
+    val file = File(filePath)
+    val directory = file.parentFile
+    if (directory != null) {
+      val names = listOf(
+        "${file.nameWithoutExtension}.jpg", "${file.nameWithoutExtension}.png",
+        "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.png", "front.jpg",
+      )
+      for (name in names) {
+        val cover = File(directory, name)
+        if (!cover.isFile) continue
+        artwork = runCatching { decodeCoverFile(cover) }.getOrNull()
+        if (artwork != null) break
+      }
+    }
+  }
+  return AudioMetadataInfo(artist = artist, album = album, artwork = artwork)
 }

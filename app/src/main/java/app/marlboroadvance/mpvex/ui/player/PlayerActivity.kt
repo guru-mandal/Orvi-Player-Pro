@@ -28,6 +28,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -162,7 +165,12 @@ class PlayerActivity :
   /**
    * Current video file name being played.
    */
-  private var fileName = ""
+  private var fileName by mutableStateOf("")
+
+  internal val musicFileName: String get() = fileName
+  // Retain the original media source rather than MPV's transient fd path.
+  internal var musicSourceUri by mutableStateOf<String?>(null)
+    private set
 
   /**
    * Unique identifier for the current media, used for saving/loading playback state.
@@ -173,12 +181,12 @@ class PlayerActivity :
   /**
    * Playlist of URIs for sequential playback
    */
-  internal var playlist: List<Uri> = emptyList()
+  internal var playlist: List<Uri> by mutableStateOf(emptyList())
 
   /**
    * Current index in the playlist
    */
-  internal var playlistIndex: Int = 0
+  internal var playlistIndex: Int by mutableStateOf(0)
 
   /**
    * Shuffled order of playlist indices (when shuffle is enabled)
@@ -1396,6 +1404,8 @@ class PlayerActivity :
    */
   private fun getPlayableUri(intent: Intent): String? {
     val uri = parsePathFromIntent(intent) ?: return null
+    val explicitPath = intent.getStringExtra("file_path")
+    musicSourceUri = explicitPath?.takeIf { it == uri } ?: extractUriFromIntent(intent)?.toString() ?: uri
     return if (uri.startsWith("content://")) {
       uri.toUri().openContentFd(this)
     } else {
@@ -3061,8 +3071,9 @@ class PlayerActivity :
     // Update playlist index
     playlistIndex = index
 
-    // Extract and set the new file name
+    // Extract and set the new file name and original artwork source.
     fileName = getFileNameFromUri(uri)
+    musicSourceUri = uri.toString()
     // Generate new media identifier for playback state
     mediaIdentifier = getMediaIdentifierFromUri(uri, fileName)
 

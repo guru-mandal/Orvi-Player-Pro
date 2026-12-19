@@ -324,6 +324,7 @@ fun PlayerControls(
           playbackSpeed = playbackSpeed ?: 1f,
           onBackPress = onBackPress,
           onOpenAudioSheet = { onOpenSheet(Sheets.AudioTracks) },
+          onOpenPlaylist = { onOpenSheet(Sheets.Playlist) },
           onOpenMoreSheet = { onOpenSheet(Sheets.More) },
           onSeek = { viewModel.seekTo(it.toInt()) },
           onSeekFinished = { },
