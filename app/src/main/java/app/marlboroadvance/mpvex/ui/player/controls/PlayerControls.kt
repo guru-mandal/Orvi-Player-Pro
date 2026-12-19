@@ -292,7 +292,44 @@ fun PlayerControls(
       val isPortrait by remember(configuration) {
         derivedStateOf { configuration.orientation == ORIENTATION_PORTRAIT }
       }
+      val hostActivity = LocalActivity.current as? PlayerActivity
+      val currentRawTitle by MPVLib.propString["media-title"].collectAsState()
+      val currentMediaPath by MPVLib.propString["path"].collectAsState()
+      val resolvedMusicTitle by remember(currentRawTitle, currentMediaPath, hostActivity) {
+        derivedStateOf {
+          currentRawTitle?.takeIf { it.isNotBlank() }
+            ?: hostActivity?.intent?.getStringExtra("title")?.takeIf { it.isNotBlank() }
+            ?: currentMediaPath?.substringAfterLast('/')?.substringBeforeLast('.')
+            ?: "Audio Track"
+        }
+      }
+      val isAudioMode by remember(hostActivity, currentMediaPath, resolvedMusicTitle) {
+        derivedStateOf {
+          val isAudioLaunch = hostActivity?.intent?.getStringExtra("launch_source") == "audio_library"
+          val extSource = (currentMediaPath ?: resolvedMusicTitle).substringBefore('?').substringAfterLast('.', "").lowercase()
+          val audioExts = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma", "alac", "ape", "dsf", "dff", "aiff", "mka")
+          isAudioLaunch || extSource in audioExts
+        }
+      }
 
+      if (isAudioMode) {
+        MusicNowPlayingOverlay(
+          viewModel = viewModel,
+          activity = hostActivity,
+          mediaTitle = resolvedMusicTitle,
+          mediaPath = currentMediaPath,
+          position = precisePosition,
+          duration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f,
+          paused = paused ?: false,
+          playbackSpeed = playbackSpeed ?: 1f,
+          onBackPress = onBackPress,
+          onOpenAudioSheet = { onOpenSheet(Sheets.AudioTracks) },
+          onOpenMoreSheet = { onOpenSheet(Sheets.More) },
+          onSeek = { viewModel.seekTo(it.toInt()) },
+          onSeekFinished = { },
+          modifier = modifier,
+        )
+      } else {
       ConstraintLayout(
         modifier =
           modifier
@@ -1354,6 +1391,7 @@ fun PlayerControls(
           }
         }
 
+      }
       }
     }
 
