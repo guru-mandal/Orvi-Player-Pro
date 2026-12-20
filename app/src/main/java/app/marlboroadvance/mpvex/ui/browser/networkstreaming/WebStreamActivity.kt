@@ -491,7 +491,7 @@ class WebStreamActivity : ComponentActivity() {
         defaultValue: String?,
         result: JsPromptResult?,
       ): Boolean {
-        if (!shieldEnabled) return super.onJsPrompt(view, url, message, result)
+        if (!shieldEnabled) return super.onJsPrompt(view, url, message, defaultValue, result)
         recordBlocked(url ?: "js-prompt")
         result?.cancel()
         return true
