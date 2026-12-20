@@ -92,7 +92,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
+import app.marlboroadvance.mpvex.presentation.components.OrviSlider as Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -479,6 +479,7 @@ fun MusicNowPlayingOverlay(
             onSeekFinished()
           },
           valueRange = 0f..safeDuration,
+          valueLabel = { Utils.prettyTime(it.toInt(), false) },
           colors = SliderDefaults.colors(
             thumbColor = MusicTeal,
             activeTrackColor = MusicTeal,
@@ -1298,11 +1299,11 @@ private fun SlowedSlider(label: String, valueLabel: String, value: Float, range:
     Text(valueLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
   }
   // Classic thin track and rounded thumb, using the existing dialog's blue accent.
-  androidx.compose.material.Slider(
+  Slider(
     value = value.coerceIn(range.start, range.endInclusive),
     onValueChange = onChange,
     valueRange = range,
-    colors = androidx.compose.material.SliderDefaults.colors(
+    colors = SliderDefaults.colors(
       thumbColor = Color.White,
       activeTrackColor = MaterialTheme.colorScheme.primary,
       inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),

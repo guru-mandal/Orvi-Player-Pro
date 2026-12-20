@@ -30,7 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import app.marlboroadvance.mpvex.presentation.components.OrviSlider as Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -282,6 +282,7 @@ private fun FrameNavigationCard(
       ) {
         Slider(
           value = animatedProgress.coerceIn(0f, 1f),
+          valueLabel = { "${(it * duration).toInt() / 60}:${((it * duration).toInt() % 60).toString().padStart(2, '0')}" },
           onValueChange = { newValue ->
             if (!isSeeking) isSeeking = true
             userSliderPosition = newValue.coerceIn(0f, 1f)
