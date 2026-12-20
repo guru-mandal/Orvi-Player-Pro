@@ -103,6 +103,23 @@ object M3UParser {
    */
   fun parseContent(content: String, sourceUrl: String? = null): M3UParseResult {
     try {
+      // Auto-dispatch .pls, .xspf, and .cue playlist formats
+      val lowerSource = sourceUrl?.lowercase()?.substringBefore('?').orEmpty()
+      val trimmedStart = content.trimStart()
+      val baseName = sourceUrl?.substringAfterLast('/')?.substringBefore('?')?.substringBeforeLast('.')
+        ?.replace('_', ' ')?.replace('-', ' ')?.trim().orEmpty()
+      when {
+        lowerSource.endsWith(".pls") || trimmedStart.startsWith("[playlist]", ignoreCase = true) -> {
+          return ExtendedPlaylistParser.parsePls(content, baseName.ifEmpty { "PLS Playlist" })
+        }
+        lowerSource.endsWith(".xspf") || trimmedStart.contains("<playlist", ignoreCase = true) -> {
+          return ExtendedPlaylistParser.parseXspf(content, baseName.ifEmpty { "XSPF Playlist" })
+        }
+        lowerSource.endsWith(".cue") || Regex("""^FILE\s+".+"""", RegexOption.MULTILINE).containsMatchIn(trimmedStart) -> {
+          return ExtendedPlaylistParser.parseCue(content, baseName.ifEmpty { "CUE Sheet" })
+        }
+      }
+
       val lines = content.lines().map { it.trim() }.filter { it.isNotEmpty() }
       
       if (lines.isEmpty()) {

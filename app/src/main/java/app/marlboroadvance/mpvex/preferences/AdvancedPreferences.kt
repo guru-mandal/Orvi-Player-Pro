@@ -16,4 +16,10 @@ class AdvancedPreferences(
 
   val enableRecentlyPlayed = preferenceStore.getBoolean("enable_recently_played", true)
 
+  // Live stream / IPTV options
+  val streamUserAgent = preferenceStore.getString("stream_user_agent", "")
+  val streamReferer = preferenceStore.getString("stream_referer", "")
+  val streamAutoReconnect = preferenceStore.getBoolean("stream_auto_reconnect", true)
+  val favoriteIptvChannels = preferenceStore.getStringSet("iptv_favorite_channels", emptySet())
+
 }

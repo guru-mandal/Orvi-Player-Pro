@@ -539,4 +539,20 @@
   <!-- What's New dialog -->
   <string name="whats_new_title">What\'s New in v%s</string>
   <string name="whats_new_button">What\'s New</string>
+  <!-- IPTV, Music tabs, Queue & Subtitle extras -->
+  <string name="iptv_section_title">IPTV / Live TV</string>
+  <string name="iptv_add_m3u_url">Add M3U URL</string>
+  <string name="iptv_xtream_login">Xtream Codes Login</string>
+  <string name="iptv_import_file">Import File</string>
+  <string name="iptv_stream_settings">IPTV &amp; Stream Settings</string>
+  <string name="iptv_auto_reconnect">Auto-reconnect</string>
+  <string name="iptv_favorite_channel">Favorite channel</string>
+  <string name="music_tab_songs">Songs</string>
+  <string name="music_tab_artists">Artists</string>
+  <string name="music_tab_albums">Albums</string>
+  <string name="music_add_to_playlist">Add to Playlist</string>
+  <string name="queue_save_as_playlist">Save queue</string>
+  <string name="queue_clear_upcoming">Clear upcoming</string>
+  <string name="subtitle_quick_sync">Quick Sync</string>
+  <string name="audio_gapless_playback">Gapless Audio Playback</string>
 </resources>

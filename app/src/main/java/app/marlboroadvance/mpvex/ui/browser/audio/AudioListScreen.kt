@@ -5,12 +5,19 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size as AndroidSize
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
@@ -41,6 +49,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,10 +65,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +81,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +92,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.marlboroadvance.mpvex.database.repository.PlaylistRepository
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
@@ -86,6 +100,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import org.koin.compose.koinInject
 import java.util.Locale
 
 data class AudioTrackItem(
@@ -129,6 +144,10 @@ object AudioListScreen : Screen {
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val bottomPadding = LocalNavigationBarHeight.current
+    val playlistRepository = koinInject<PlaylistRepository>()
+    val allPlaylists by playlistRepository.observeAllPlaylists().collectAsState(initial = emptyList())
+    val customPlaylists = remember(allPlaylists) { allPlaylists.filter { !it.isM3uPlaylist } }
+    var trackForPlaylist by remember { mutableStateOf<AudioTrackItem?>(null) }
 
     val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       Manifest.permission.READ_MEDIA_AUDIO
@@ -568,6 +587,7 @@ object AudioListScreen : Screen {
                       track = track,
                       onClick = { launchAudioQueue(context, visibleTracks, index) },
                       onShare = { shareAudioTrack(context, track) },
+                      onAddToPlaylist = { trackForPlaylist = track },
                     )
                   }
                 }
@@ -587,6 +607,7 @@ object AudioListScreen : Screen {
                       track = track,
                       onClick = { launchAudioQueue(context, visibleTracks, index) },
                       onShare = { shareAudioTrack(context, track) },
+                      onAddToPlaylist = { trackForPlaylist = track },
                     )
                   }
                 }
@@ -595,16 +616,102 @@ object AudioListScreen : Screen {
           }
         }
       }
+
+      trackForPlaylist?.let { targetTrack ->
+        var newName by remember { mutableStateOf("") }
+        AlertDialog(
+          onDismissRequest = { trackForPlaylist = null },
+          title = { Text("Add to Playlist") },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              if (customPlaylists.isNotEmpty()) {
+                customPlaylists.forEach { pl ->
+                  Surface(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(10.dp))
+                      .clickable {
+                        trackForPlaylist = null
+                        scope.launch {
+                          playlistRepository.addItemToPlaylist(
+                            pl.id,
+                            targetTrack.path.ifBlank { targetTrack.uri.toString() },
+                            targetTrack.title,
+                          )
+                          Toast.makeText(context, "Added to ${pl.name}", Toast.LENGTH_SHORT).show()
+                        }
+                      },
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp),
+                  ) {
+                    Text(
+                      text = pl.name,
+                      style = MaterialTheme.typography.bodyLarge,
+                      modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                  }
+                }
+              }
+              OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                label = { Text("New playlist name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          },
+          confirmButton = {
+            Button(
+              enabled = newName.isNotBlank(),
+              onClick = {
+                val createdName = newName.trim()
+                trackForPlaylist = null
+                scope.launch {
+                  val id = playlistRepository.createPlaylist(createdName)
+                  playlistRepository.addItemToPlaylist(
+                    id.toInt(),
+                    targetTrack.path.ifBlank { targetTrack.uri.toString() },
+                    targetTrack.title,
+                  )
+                  Toast.makeText(context, "Added to $createdName", Toast.LENGTH_SHORT).show()
+                }
+              },
+            ) {
+              Text("Create & Add")
+            }
+          },
+          dismissButton = {
+            TextButton(onClick = { trackForPlaylist = null }) {
+              Text("Cancel")
+            }
+          },
+        )
+      }
     }
   }
 }
+
+private val audioThumbCache = LruCache<Long, Bitmap>(12 * 1024 * 1024)
 
 @Composable
 private fun AudioTrackCard(
   track: AudioTrackItem,
   onClick: () -> Unit,
   onShare: () -> Unit,
+  onAddToPlaylist: () -> Unit,
 ) {
+  val context = LocalContext.current
+  var thumbBitmap by remember(track.id) { mutableStateOf(audioThumbCache.get(track.id)) }
+  LaunchedEffect(track.id) {
+    if (thumbBitmap != null) return@LaunchedEffect
+    thumbBitmap = withContext(Dispatchers.IO) {
+      loadAudioThumbnail(context.applicationContext, track)?.also {
+        audioThumbCache.put(track.id, it)
+      }
+    }
+  }
+
   Surface(
     modifier = Modifier
       .fillMaxWidth()
@@ -632,12 +739,22 @@ private fun AudioTrackCard(
           ),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          imageVector = Icons.Filled.MusicNote,
-          contentDescription = null,
-          tint = Color.White,
-          modifier = Modifier.size(24.dp),
-        )
+        val bmp = thumbBitmap
+        if (bmp != null) {
+          Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = track.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+          )
+        } else {
+          Icon(
+            imageVector = Icons.Filled.MusicNote,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(24.dp),
+          )
+        }
       }
       Column(modifier = Modifier.weight(1f)) {
         Text(
@@ -664,7 +781,15 @@ private fun AudioTrackCard(
           color = MaterialTheme.colorScheme.outline,
         )
       }
-      IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+      IconButton(onClick = onAddToPlaylist, modifier = Modifier.size(34.dp)) {
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+          contentDescription = "Add to playlist",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(19.dp),
+        )
+      }
+      IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
         Icon(
           imageVector = Icons.Filled.Share,
           contentDescription = "Share track",
@@ -678,6 +803,31 @@ private fun AudioTrackCard(
         tint = MaterialTheme.colorScheme.primary,
       )
     }
+  }
+}
+
+private fun loadAudioThumbnail(context: Context, track: AudioTrackItem): Bitmap? {
+  if (Build.VERSION.SDK_INT >= 29) {
+    val thumb = runCatching {
+      context.contentResolver.loadThumbnail(track.uri, AndroidSize(144, 144), null)
+    }.getOrNull()
+    if (thumb != null) return thumb
+  }
+  val retriever = MediaMetadataRetriever()
+  return try {
+    if (track.path.isNotBlank()) {
+      retriever.setDataSource(track.path)
+    } else {
+      retriever.setDataSource(context, track.uri)
+    }
+    retriever.embeddedPicture?.let { bytes ->
+      val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+  } catch (_: Exception) {
+    null
+  } finally {
+    runCatching { retriever.release() }
   }
 }
 

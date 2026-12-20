@@ -144,6 +144,19 @@ class MPVView(
     MPVLib.setOptionString("hr-seek", if (preciseSeek) "yes" else "no")
     MPVLib.setOptionString("hr-seek-framedrop", if (preciseSeek) "no" else "yes")
 
+    // Live stream / IPTV HTTP headers and auto-reconnect resilience
+    val customUserAgent = advancedPreferences.streamUserAgent.get().trim()
+    if (customUserAgent.isNotEmpty()) {
+      MPVLib.setOptionString("user-agent", customUserAgent)
+    }
+    val customReferer = advancedPreferences.streamReferer.get().trim()
+    if (customReferer.isNotEmpty()) {
+      MPVLib.setOptionString("referrer", customReferer)
+    }
+    if (advancedPreferences.streamAutoReconnect.get()) {
+      MPVLib.setOptionString("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
+    }
+
     // Anime4K shader initialization (MUST be in initOptions, not after file load!)
     applyAnime4KShaders()
 

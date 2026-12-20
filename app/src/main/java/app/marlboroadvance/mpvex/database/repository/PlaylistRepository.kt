@@ -273,7 +273,8 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
           }
           
           playlistDao.insertPlaylistItems(items)
-          
+          app.marlboroadvance.mpvex.utils.media.IptvMetadataStore.saveAll(context, parseResult.items)
+
           Result.success(playlistId)
         }
         is M3UParseResult.Error -> {

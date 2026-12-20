@@ -112,7 +112,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import android.widget.Toast
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -980,14 +983,33 @@ fun MusicNowPlayingOverlay(
             )
           }
           val playingIdx = queueItems.indexOfFirst { it.isPlaying }
-          if (playingIdx >= 0 && playingIdx < queueItems.lastIndex) {
-            TextButton(
-              onClick = {
-                viewModel.clearUpcomingPlaylist()
-                queueRefreshKey++
-              },
-            ) {
-              Text("Clear upcoming", color = Color(0xFF38BDF8))
+          val queueScope = rememberCoroutineScope()
+          val playlistRepository = koinInject<app.marlboroadvance.mpvex.database.repository.PlaylistRepository>()
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            if (queueItems.isNotEmpty()) {
+              TextButton(
+                onClick = {
+                  val snapshot = queueItems.map { it.uri.toString() to it.title }
+                  queueScope.launch {
+                    val plName = "Queue ${java.text.SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())}"
+                    val id = playlistRepository.createPlaylist(plName)
+                    playlistRepository.addItemsToPlaylist(id.toInt(), snapshot)
+                    Toast.makeText(context, "Saved as \"$plName\"", Toast.LENGTH_SHORT).show()
+                  }
+                },
+              ) {
+                Text("Save", color = accentColor)
+              }
+            }
+            if (playingIdx >= 0 && playingIdx < queueItems.lastIndex) {
+              TextButton(
+                onClick = {
+                  viewModel.clearUpcomingPlaylist()
+                  queueRefreshKey++
+                },
+              ) {
+                Text("Clear", color = accentColor)
+              }
             }
           }
         }

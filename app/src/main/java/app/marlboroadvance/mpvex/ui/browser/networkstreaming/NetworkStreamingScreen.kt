@@ -29,7 +29,9 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SignalWifiConnectedNoInternet4
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.rounded.SignalWifiStatusbarConnectedNoInternet4
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +49,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,6 +71,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.marlboroadvance.mpvex.database.entities.PlaylistEntity
 import app.marlboroadvance.mpvex.database.repository.PlaylistRepository
+import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
+import app.marlboroadvance.mpvex.utils.media.IptvMetadataStore
+import app.marlboroadvance.mpvex.utils.media.M3UParseResult
+import app.marlboroadvance.mpvex.utils.media.M3UParser
+import app.marlboroadvance.mpvex.utils.media.XtreamCodesHelper
 import app.marlboroadvance.mpvex.domain.network.NetworkConnection
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
@@ -97,11 +105,14 @@ object NetworkStreamingScreen : Screen {
     val connections by viewModel.connections.collectAsState()
     val connectionStatuses by viewModel.connectionStatuses.collectAsState()
     val browserPreferences = koinInject<app.marlboroadvance.mpvex.preferences.BrowserPreferences>()
+    val advancedPreferences = koinInject<AdvancedPreferences>()
     val playlistRepository = koinInject<PlaylistRepository>()
     val allPlaylists by playlistRepository.observeAllPlaylists().collectAsState(initial = emptyList())
     val iptvPlaylists = remember(allPlaylists) { allPlaylists.filter { it.isM3uPlaylist } }
     var showAddSheet by remember { mutableStateOf(false) }
     var showAddIptvDialog by remember { mutableStateOf(false) }
+    var showXtreamDialog by remember { mutableStateOf(false) }
+    var showStreamSettingsDialog by remember { mutableStateOf(false) }
     var isIptvBusy by remember { mutableStateOf(false) }
     var refreshingIptvId by remember { mutableStateOf<Int?>(null) }
     var editingConnection by remember { mutableStateOf<NetworkConnection?>(null) }
@@ -229,14 +240,20 @@ object NetworkStreamingScreen : Screen {
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
               )
-              if (isIptvBusy) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isIptvBusy) {
+                  CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                  Spacer(modifier = Modifier.width(8.dp))
+                }
+                IconButton(onClick = { showStreamSettingsDialog = true }) {
+                  Icon(Icons.Filled.Settings, contentDescription = "Stream settings")
+                }
               }
             }
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(bottom = 8.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               FilledTonalButton(
@@ -246,16 +263,25 @@ object NetworkStreamingScreen : Screen {
               ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add M3U URL", maxLines = 1)
+                Text("M3U URL", maxLines = 1)
+              }
+              OutlinedButton(
+                onClick = { showXtreamDialog = true },
+                enabled = !isIptvBusy,
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(Icons.Filled.VpnKey, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Xtream", maxLines = 1)
               }
               OutlinedButton(
                 onClick = { m3uFilePicker.launch(arrayOf("*/*")) },
                 enabled = !isIptvBusy,
                 modifier = Modifier.weight(1f),
               ) {
-                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Import File", maxLines = 1)
+                Text("File", maxLines = 1)
               }
             }
           }
@@ -452,6 +478,10 @@ object NetworkStreamingScreen : Screen {
                     playlistRepository.updatePlaylist(entity.copy(name = customName.trim()))
                   }
                 }
+                val parsed = M3UParser.parseFromUrl(url)
+                if (parsed is M3UParseResult.Success) {
+                  IptvMetadataStore.saveAll(context, parsed.items)
+                }
                 Toast.makeText(context, "IPTV playlist added", Toast.LENGTH_SHORT).show()
               }.onFailure { err ->
                 Toast.makeText(context, "Failed to add IPTV URL: ${err.message}", Toast.LENGTH_LONG).show()
@@ -459,6 +489,40 @@ object NetworkStreamingScreen : Screen {
               isIptvBusy = false
             }
           },
+        )
+      }
+
+      if (showXtreamDialog) {
+        XtreamLoginDialog(
+          onDismiss = { showXtreamDialog = false },
+          onConnect = { name, server, username, password ->
+            showXtreamDialog = false
+            val xtreamUrl = XtreamCodesHelper.buildM3uPlusUrl(server, username, password)
+            if (xtreamUrl != null) {
+              coroutineScope.launch {
+                isIptvBusy = true
+                val result = playlistRepository.createM3UPlaylist(xtreamUrl)
+                result.onSuccess { newId ->
+                  val entity = playlistRepository.getPlaylistById(newId.toInt())
+                  if (entity != null) {
+                    val label = name.trim().ifEmpty { "Xtream IPTV" }
+                    playlistRepository.updatePlaylist(entity.copy(name = label))
+                  }
+                  Toast.makeText(context, "Xtream IPTV added", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                  Toast.makeText(context, "Xtream login failed: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+                isIptvBusy = false
+              }
+            }
+          },
+        )
+      }
+
+      if (showStreamSettingsDialog) {
+        StreamSettingsDialog(
+          advancedPreferences = advancedPreferences,
+          onDismiss = { showStreamSettingsDialog = false },
         )
       }
     }
@@ -585,6 +649,135 @@ private fun AddIptvPlaylistDialog(
         enabled = url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) },
       ) {
         Text("Add")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text("Cancel")
+      }
+    },
+  )
+}
+
+@Composable
+private fun XtreamLoginDialog(
+  onDismiss: () -> Unit,
+  onConnect: (name: String, server: String, username: String, password: String) -> Unit,
+) {
+  var name by remember { mutableStateOf("") }
+  var server by remember { mutableStateOf("") }
+  var username by remember { mutableStateOf("") }
+  var password by remember { mutableStateOf("") }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = { Icon(Icons.Filled.VpnKey, contentDescription = null) },
+    title = { Text("Xtream Codes Login") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Playlist name (optional)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = server,
+          onValueChange = { server = it },
+          label = { Text("Server URL") },
+          placeholder = { Text("http://provider.com:8080") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = username,
+          onValueChange = { username = it },
+          label = { Text("Username") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = password,
+          onValueChange = { password = it },
+          label = { Text("Password") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onConnect(name, server, username, password) },
+        enabled = server.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+      ) {
+        Text("Connect")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text("Cancel")
+      }
+    },
+  )
+}
+
+@Composable
+private fun StreamSettingsDialog(
+  advancedPreferences: AdvancedPreferences,
+  onDismiss: () -> Unit,
+) {
+  var userAgent by remember { mutableStateOf(advancedPreferences.streamUserAgent.get()) }
+  var referer by remember { mutableStateOf(advancedPreferences.streamReferer.get()) }
+  var autoReconnect by remember { mutableStateOf(advancedPreferences.streamAutoReconnect.get()) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+    title = { Text("IPTV & Stream Settings") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Auto-reconnect", style = MaterialTheme.typography.titleSmall)
+            Text(
+              "Reconnect live streams automatically on drop",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(checked = autoReconnect, onCheckedChange = { autoReconnect = it })
+        }
+        OutlinedTextField(
+          value = userAgent,
+          onValueChange = { userAgent = it },
+          label = { Text("Custom User-Agent (optional)") },
+          placeholder = { Text("Mozilla/5.0 ...") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = referer,
+          onValueChange = { referer = it },
+          label = { Text("HTTP Referer (optional)") },
+          placeholder = { Text("https://example.com/") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          advancedPreferences.streamAutoReconnect.set(autoReconnect)
+          advancedPreferences.streamUserAgent.set(userAgent.trim())
+          advancedPreferences.streamReferer.set(referer.trim())
+          onDismiss()
+        },
+      ) {
+        Text("Save")
       }
     },
     dismissButton = {

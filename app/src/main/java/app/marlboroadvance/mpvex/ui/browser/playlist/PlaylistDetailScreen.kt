@@ -623,46 +623,96 @@ private fun PlaylistVideoListContent(
         }
       }
 
-      LazyColumnScrollbar(
-        state = listState,
-        settings = ScrollbarSettings(
-          thumbUnselectedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f * scrollbarAlpha),
-          thumbSelectedColor = MaterialTheme.colorScheme.primary.copy(alpha = scrollbarAlpha),
-        ),
-        modifier = modifier.fillMaxSize(),
-      ) {
-        LazyColumn(
+      val iptvContext = LocalContext.current
+      val advancedPreferences = koinInject<app.marlboroadvance.mpvex.preferences.AdvancedPreferences>()
+      val favoriteChannels by advancedPreferences.favoriteIptvChannels.collectAsState()
+      val iptvMetaMap = remember(videoItems, isM3uPlaylist) {
+        if (isM3uPlaylist) app.marlboroadvance.mpvex.utils.media.IptvMetadataStore.getAll(iptvContext) else emptyMap()
+      }
+      var selectedGroup by remember { mutableStateOf("All") }
+      val groupOptions = remember(iptvMetaMap, videoItems, isM3uPlaylist) {
+        if (!isM3uPlaylist) emptyList()
+        else {
+          val groups = videoItems.mapNotNull { iptvMetaMap[it.video.path]?.groupTitle }.distinct().sorted()
+          listOf("All", "★ Favorites") + groups
+        }
+      }
+      val displayItems = remember(videoItems, selectedGroup, favoriteChannels, iptvMetaMap, isM3uPlaylist) {
+        if (!isM3uPlaylist || selectedGroup == "All") {
+          videoItems
+        } else if (selectedGroup == "★ Favorites") {
+          videoItems.filter { it.video.path in favoriteChannels }
+        } else {
+          videoItems.filter { iptvMetaMap[it.video.path]?.groupTitle == selectedGroup }
+        }
+      }
+
+      Column(modifier = modifier.fillMaxSize()) {
+        if (isM3uPlaylist && groupOptions.size > 1) {
+          androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            items(groupOptions.size) { gIdx ->
+              val group = groupOptions[gIdx]
+              androidx.compose.material3.FilterChip(
+                selected = selectedGroup == group,
+                onClick = { selectedGroup = group },
+                label = { Text(group, maxLines = 1) },
+              )
+            }
+          }
+        }
+        LazyColumnScrollbar(
           state = listState,
-          modifier = Modifier.fillMaxSize(),
-          contentPadding = PaddingValues(start = 8.dp, end = 8.dp),
+          settings = ScrollbarSettings(
+            thumbUnselectedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f * scrollbarAlpha),
+            thumbSelectedColor = MaterialTheme.colorScheme.primary.copy(alpha = scrollbarAlpha),
+          ),
+          modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-          items(
-            count = videoItems.size,
-            key = { index -> videoItems[index].playlistItem.id },
-          ) { index ->
-            ReorderableItem(reorderableLazyListState, key = videoItems[index].playlistItem.id) {
-              val item = videoItems[index]
+          LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp),
+          ) {
+            items(
+              count = displayItems.size,
+              key = { index -> displayItems[index].playlistItem.id },
+            ) { index ->
+              ReorderableItem(reorderableLazyListState, key = displayItems[index].playlistItem.id) {
+                val item = displayItems[index]
 
-              val progressPercentage = if (item.playlistItem.lastPosition > 0 && item.video.duration > 0) {
-                item.playlistItem.lastPosition.toFloat() / item.video.duration.toFloat() * 100f
-              } else null
+                val progressPercentage = if (item.playlistItem.lastPosition > 0 && item.video.duration > 0) {
+                  item.playlistItem.lastPosition.toFloat() / item.video.duration.toFloat() * 100f
+                } else null
 
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                // Use M3UVideoCard for streaming URLs, VideoCard for local files
-                if (isM3uPlaylist) {
-                  M3UVideoCard(
-                    title = item.video.displayName,
-                    url = item.video.path,
-                    onClick = { onVideoItemClick(item) },
-                    onLongClick = { onVideoItemLongClick(item) },
-                    isSelected = selectionManager.isSelected(item),
-                    isRecentlyPlayed = item.playlistItem.id == mostRecentlyPlayedItem?.playlistItem?.id,
-                    modifier = Modifier.weight(1f),
-                  )
-                } else {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  // Use M3UVideoCard for streaming URLs, VideoCard for local files
+                  if (isM3uPlaylist) {
+                    val meta = iptvMetaMap[item.video.path]
+                    val isFav = item.video.path in favoriteChannels
+                    M3UVideoCard(
+                      title = item.video.displayName,
+                      url = item.video.path,
+                      onClick = { onVideoItemClick(item) },
+                      onLongClick = { onVideoItemLongClick(item) },
+                      isSelected = selectionManager.isSelected(item),
+                      isRecentlyPlayed = item.playlistItem.id == mostRecentlyPlayedItem?.playlistItem?.id,
+                      logoUrl = meta?.tvgLogo,
+                      groupTitle = meta?.groupTitle,
+                      isFavorite = isFav,
+                      onToggleFavorite = {
+                        val updated = favoriteChannels.toMutableSet()
+                        if (isFav) updated.remove(item.video.path) else updated.add(item.video.path)
+                        advancedPreferences.favoriteIptvChannels.set(updated)
+                      },
+                      modifier = Modifier.weight(1f),
+                    )
+                  } else {
                   VideoCard(
                     video = item.video,
                     progressPercentage = progressPercentage,
@@ -699,6 +749,7 @@ private fun PlaylistVideoListContent(
             }
           }
         }
+      }
       }
     }
   }
