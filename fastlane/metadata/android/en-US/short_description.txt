@@ -1,1 +1,1 @@
-A powerful media player built on mpv with an improved user interface
+Ad-free Android video, music & IPTV player on libmpv with 4K HDR & dynamic EQ.

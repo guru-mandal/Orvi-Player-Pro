@@ -3,7 +3,7 @@
 [![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/guru-mandal/Orvi-Player-Pro.svg?logo=github&label=Release&cacheSeconds=3600)](https://github.com/guru-mandal/Orvi-Player-Pro/releases/latest)
 [![GitHub all releases](https://img.shields.io/github/downloads/guru-mandal/Orvi-Player-Pro/total?logo=github&label=Downloads&cacheSeconds=3600)](https://github.com/guru-mandal/Orvi-Player-Pro/releases/latest)
 
-**Orvi Player Pro is a modern Android video & music player built on `libmpv`, combining powerful playback with a clean, ad-free Material 3 interface.**
+**Orvi Player Pro is a modern, ad-free Android video, music & IPTV player built on `libmpv`, combining powerful playback with a sleek Material 3 interface.**
 
 ## Features
 
@@ -13,34 +13,59 @@
 - **Seekbar Thumbnail Preview** while scrubbing local videos
 - **Scene Bookmarks** — save, rename, delete, and jump to favorite timestamps
 - **Subtitle Touch Gestures** — pinch to resize and drag vertically to reposition subtitles live
+- **Subtitle Quick Sync & Online Search** — `-500ms` / `-100ms` / `Reset` / `+100ms` / `+500ms` chips plus pre-filled **OpenSubtitles** & **SubDL** lookup
 - **Subtitle Character Encoding** (`Auto`, `UTF-8`, `Win-1252`, `Win-1256`, `Win-1251`, `ISO-8859-1`, `GB18030`, `Shift_JIS`) with instant reload
+- **Extended Subtitle Auto-Load** (`.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.idx`, `.sup`, `.smi`, `.ttml`)
 - **Night Mode (Loudness Normalization)** quick toggle right inside the Audio Track sheet
 - **Quick Tools**: **Jump to Time** (`HH:MM:SS`), **Deinterlace** (`Off` / `Auto` / `On`), and **Play as Audio** (background playback)
 - **Live Debanding** (`Off` / `CPU` / `GPU`) and **Per-Folder Intro / Outro Skip** (with optional auto-skip)
-- **Dual Subtitles**, custom fonts, live delay adjustment, and styling
+- **Dual Subtitles**, custom fonts (`.ttf`, `.otf`, `.ttc`, `.woff`, `.woff2`), live delay adjustment, and styling
 - **Live Clock & Battery HUD**, **Quick Skip Intro**, and **Smart Up Next Countdown**
 - **A–B Loop**, **Frame Navigation**, **Frame Snapshot**, **Mirror/Flip**, and **Anime4K Shaders**
 - **Video Color Controls & Presets** (brightness, contrast, saturation, gamma, hue, sharpness)
 - **Picture-in-Picture (PiP)** and background playback
 
 ### Music & Audio Player
-- **Dedicated Music Library Tab** with Search, Sort (`Recent` / `Name` / `Duration`), Play All & Shuffle
-- **Fullscreen Now Playing UI** with full-bleed album art, smooth skip animation & Favorites
-- **Read-only Auto-Cycling Badge** — alternates every 5s between audio quality (`OPUS • 151 kbps • 48 kHz • Stereo`) and connected output device name (Bluetooth / USB / HDMI)
+- **Music Library Tabs (`Songs`, `Artists`, `Albums`)** with real **album cover thumbnails**, Search, Sort (`Recent` / `Name` / `Duration`), Play All, Shuffle, Share & **Add to Playlist**
+- **Fullscreen Now Playing UI** with **seamless full-bleed album art** and **dynamic album-driven theme** that smoothly transitions colors with each track
+- **Smooth Volume Fade-In** on Play, Next & Previous (1.4s ease-out ramp, toggleable in Audio Settings)
+- **Gapless Audio Playback** (`Off` / `Auto (weak)` / `Always on`) via native MPV `gapless-audio`
+- **Read-only Auto-Cycling Badge** — alternates every 5s between live audio quality (`OPUS • 151 kbps • 48 kHz • Stereo`) and connected output device name (Bluetooth / USB / HDMI)
+- **Upgraded Playing Queue** — reorder tracks (Move Up / Down), remove items, **Clear upcoming**, and **Save Queue as Playlist**
 - **10-Band Custom Audio Equalizer + Preamp** and 6 presets (`Flat`, `Bass Boost`, `Vocal Boost`, `Cinema`, `Music`, `Treble Boost`)
 - **Slowed + Reverb** (`Off`, `Slowed`, `Nightcore`, live Speed/Reverb/Bass sliders & pitch lock)
 - **Sleep Timer** with quick presets, **smooth volume fade-out**, and **End of video/track** auto-pause
-- **Synced Lyrics (`.lrc`)** with auto-scroll & tap-to-seek, plus **Playing Queue** sheet
+- **Synced Lyrics (`.lrc`)** with auto-scroll & tap-to-seek
 
-### Library, Privacy & Design
+### IPTV / Live TV & Network Streaming
+- **IPTV / Live TV in Network Tab** — add **M3U / M3U8 URLs**, import local playlist files, or connect via **Xtream Codes login** (Server URL, username & password)
+- **Channel Logos (`tvg-logo`)**, **Category Filter Chips (`group-title`)**, and **Favorite Channels** (`★ Favorites`)
+- **Live Stream Resilience** — auto-reconnect (`reconnect=1`) plus custom **HTTP `User-Agent`** and **`Referer`** headers
+- **XMLTV EPG Parser** utility included for schedule lookup
+- **Extended Playlist Formats** — `.m3u`, `.m3u8`, `.pls`, `.xspf`, and `.cue`
+- **Unified Network Browsers** — **SMB, FTP, and WebDAV** with full **24 video + 14 audio** format support
+- **Stream URL Protocols** — `http`, `https`, `rtmp`, `rtmps`, `rtp`, `rtsp`, `mms`, `mmst`, `mmsh`, `tcp`, `udp`
+
+### Library, Localization, Privacy & Testing
+- **Hindi (`values-hi`) + English** localization with **106** translated Hindi strings
+- **In-App What's New Dialog** on first launch after updating (also accessible in About)
 - **Tablet Adaptive Layout** — left `NavigationRail` and 2-column Music grid on wide screens
 - **Smart Library Filters** (`In Progress`, `Recently Added`, `Duplicates` finder)
 - **Home Screen Mini Widget**, **App Shortcuts** (`Music`, `Recents`, `Streams`), and **Quick Settings Tile**
 - **Private Vault (PIN + Fingerprint Lock)** to protect hidden folders with salted SHA-256 verification and native biometric unlock
 - **Full Backup & Restore** (settings, bookmarks, network shares, playlists & watch history via XML)
-- **Instant Library Sync** so newly downloaded media appears without restarting the app
-- **Network Streaming** (HTTP, HLS, DASH, RTSP) with **Stream URL History**, plus **SMB, FTP, and WebDAV**
+- **Automated Unit Tests (`JUnit 4`)** run in CI on every PR and release (`LrcParser`, `M3UParser`, `ExtendedPlaylistParser`, `XmltvEpgParser`, `XtreamCodesHelper`, `SubtitleSearchHelper`, `FileTypeUtils`, `TrackFadeIn`, `AudioEnums`)
 - **Free, open source, and ad-free**
+
+---
+
+## Supported Formats
+
+- **Video (24):** `mp4`, `mkv`, `avi`, `mov`, `wmv`, `flv`, `webm`, `m4v`, `3gp`, `3g2`, `mpg`, `mpeg`, `m2v`, `ogv`, `ts`, `mts`, `m2ts`, `vob`, `divx`, `xvid`, `f4v`, `rm`, `rmvb`, `asf`
+- **Audio (14):** `mp3`, `flac`, `m4a`, `aac`, `ogg`, `opus`, `wav`, `wma`, `alac`, `ape`, `dsf`, `dff`, `aiff`, `mka`
+- **Subtitles (9):** `srt`, `ass`, `ssa`, `vtt`, `sub`, `idx`, `sup`, `smi`, `ttml`
+- **Lyrics & Playlists:** `lrc`, `m3u`, `m3u8`, `pls`, `xspf`, `cue`
+- **Fonts & Covers:** `ttf`, `otf`, `ttc`, `woff`, `woff2`, `jpg`, `jpeg`, `png`
 
 Please report any bugs or issues in the [Issues](https://github.com/guru-mandal/Orvi-Player-Pro/issues) section.
 
@@ -88,7 +113,7 @@ Download signed APKs from the [Orvi Player Pro releases page](https://github.com
 
 ### Setting Up Release Signing
 
-To enable automatic signing for release builds in GitHub Actions, configure these repository secrets under **Settings** → **Secrets and variables** → **Actions**:
+Configure these repository secrets under **Settings** → **Secrets and variables** → **Actions**:
 
 | Secret Name | Description |
 | --- | --- |
@@ -103,10 +128,10 @@ To enable automatic signing for release builds in GitHub Actions, configure thes
 2. Commit the changes
 3. Create and push a tag:
    ```bash
-   git tag -a v2.9.0 -m "Release version 2.9.0"
-   git push origin v2.9.0
+   git tag -a v3.1.0 -m "Orvi Player Pro v3.1.0"
+   git push origin v3.1.0
    ```
-4. GitHub Actions will build, sign, verify, and publish the release APKs.
+4. GitHub Actions runs unit tests, builds, signs, verifies, and publishes the release APKs.
 
 ---
 

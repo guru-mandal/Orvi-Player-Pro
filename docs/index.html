@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Orvi Player Pro — Video &amp; Music Player for Android</title>
-  <meta name="description" content="Modern, ad-free Android video and music player built on libmpv with 4K HDR playback, 10-band EQ, Slowed + Reverb, and Material 3 design." />
+  <title>Orvi Player Pro — Video, Music &amp; IPTV Player for Android</title>
+  <meta name="description" content="Modern, ad-free Android video, music &amp; IPTV player built on libmpv with 4K HDR, dynamic album art theme, 10-band EQ, smooth fade-in, Xtream/M3U Live TV, and Hindi support." />
   <style>
     :root {
       --bg: #070b14;
@@ -43,7 +43,7 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .lead { color: var(--muted); max-width: 640px; margin: 0 auto 26px; font-size: 1.05rem; }
+    .lead { color: var(--muted); max-width: 660px; margin: 0 auto 26px; font-size: 1.05rem; }
     .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
     .btn {
       display: inline-block;
@@ -85,7 +85,7 @@
     h2 { font-size: 1.4rem; margin-bottom: 16px; text-align: center; }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 14px;
       margin-bottom: 44px;
     }
@@ -114,11 +114,11 @@
 <body>
   <div class="wrap">
     <header>
-      <div class="badge">Open Source &bull; Ad-Free &bull; v2.9.0</div>
+      <div class="badge">Open Source &bull; Ad-Free &bull; v3.1.0</div>
       <h1>Orvi Player <span>Pro</span></h1>
-      <p class="lead">A modern Android video &amp; music player built on <code>libmpv</code> — featuring 4K HDR playback, dedicated Music Mode, 10-band EQ, Slowed + Reverb, Scene Bookmarks, and tablet adaptive design.</p>
+      <p class="lead">A modern Android video, music &amp; IPTV player built on <code>libmpv</code> — featuring 4K HDR playback, seamless album art with dynamic auto-theme, smooth volume fade-in, 10-band EQ, Slowed + Reverb, Xtream/M3U Live TV, and tablet adaptive design.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/guru-mandal/Orvi-Player-Pro/releases/latest">Download Latest APK</a>
+        <a class="btn btn-primary" href="https://github.com/guru-mandal/Orvi-Player-Pro/releases/latest">Download v3.1.0 APK</a>
         <a class="btn btn-ghost" href="https://github.com/guru-mandal/Orvi-Player-Pro">View on GitHub</a>
       </div>
     </header>
@@ -132,10 +132,12 @@
 
     <h2>Key Features</h2>
     <div class="grid">
-      <div class="card"><h3>4K HDR &amp; HW+</h3><p>Smooth libmpv + FFmpeg + libplacebo playback with HW+, HW, Auto &amp; SW decoding and Anime4K shaders.</p></div>
-      <div class="card"><h3>Music Mode</h3><p>Full-bleed artwork, 10-band EQ + preamp, Slowed + Reverb, and auto-cycling output device / quality badge.</p></div>
-      <div class="card"><h3>Smart Video Tools</h3><p>Continue Watching card, Scene Bookmarks, Subtitle Touch Gestures, Seekbar Previews &amp; A–B Loop.</p></div>
-      <div class="card"><h3>Tablet &amp; Privacy</h3><p>Adaptive NavigationRail on wide screens, PIN-locked Private Vault, and full XML Backup &amp; Restore.</p></div>
+      <div class="card"><h3>4K HDR &amp; HW+</h3><p>Smooth libmpv + FFmpeg + libplacebo playback with HW+, HW, Auto &amp; SW decoding, Deband, and Anime4K shaders.</p></div>
+      <div class="card"><h3>Dynamic Music Mode</h3><p>Seamless full-bleed album art that auto-themes the player, real library cover thumbnails, Songs/Artists/Albums tabs, gapless playback &amp; smooth fade-in.</p></div>
+      <div class="card"><h3>IPTV &amp; Live TV</h3><p>M3U / M3U8 URL &amp; file import, Xtream Codes login, channel logos, category filter chips, favorites, auto-reconnect &amp; custom HTTP headers.</p></div>
+      <div class="card"><h3>Smart Video &amp; Subtitles</h3><p>Continue Watching, Scene Bookmarks, Subtitle Touch Gestures, Quick Sync chips, OpenSubtitles / SubDL search &amp; extended auto-load formats.</p></div>
+      <div class="card"><h3>Queue, EQ &amp; Playlists</h3><p>Reorderable queue with Save as Playlist, 10-band EQ + preamp, Slowed + Reverb, .lrc lyrics, plus .pls, .xspf &amp; .cue playlist parsing.</p></div>
+      <div class="card"><h3>Network, Hindi &amp; Privacy</h3><p>Unified SMB, FTP &amp; WebDAV (24 video + 14 audio formats), Hindi localization, Private Vault (PIN + Fingerprint), and XML Backup &amp; Restore.</p></div>
     </div>
 
     <footer>

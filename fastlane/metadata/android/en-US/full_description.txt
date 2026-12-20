@@ -1,19 +1,29 @@
-Orvi Player Pro is a front-end for the versatile media player mpv, built on the libmpv library. It aims to combine the powerful features of mpv with an easier-to-use interface and additional functionality.
+Orvi Player Pro is a modern, open-source, ad-free Android video, music, and IPTV player built on libmpv. It delivers smooth hardware-accelerated playback, a clean Material 3 interface, and rich controls for local files and network streams.
 
- - Simpler and Easier to Use UI: Designed to make navigation and playback smoother, especially for those who want a straightforward media player experience.
- - Advanced Configuration and Scripting: Offers the full capabilities of mpv's scripting and configuration for users who want to customize their playback.
- - Enhanced Playback Features: Frame-by-frame navigation, sleep timer, speed presets, and better playback history implementation.
- - Picture-in-Picture (PiP): Continue watching videos while using other apps.
- - Multi-Modal Controls: Includes customizable gestures for controlling volume, brightness, and playback, along with keyboard input support.
- - High-Quality Rendering: Hardware and software video decoding with advanced rendering settings.
- - Network Streaming: Play network streams with the "Open URL" function.
- - File Management: Provides basic file operations like copy, move, rename, and delete.
+Video Player:
+- 4K HDR, Dolby Vision & 120 FPS playback via libmpv, FFmpeg & libplacebo (HW+, HW, Auto, SW)
+- Continue Watching hero card, seekbar thumbnail previews & scene bookmarks
+- Dual subtitles, touch resize/reposition gestures, character encoding selector & Quick Sync (-500ms / -100ms / Reset / +100ms / +500ms)
+- Pre-filled OpenSubtitles & SubDL search plus extended auto-load (.srt, .ass, .ssa, .vtt, .sub, .idx, .sup, .smi, .ttml)
+- Live Debanding, Deinterlace, Jump to Time, A-B Loop, Frame Navigation, Mirror/Flip, Anime4K shaders & PiP
 
-Orvi Player Pro aims to enhance the mpv experience by making it more accessible while retaining its flexibility and powerful playback capabilities.
+Music & Audio Player:
+- Dedicated Songs, Artists & Albums tabs with real album cover thumbnails, Share & Add to Playlist
+- Fullscreen Now Playing UI with seamless full-bleed album art & dynamic auto-changing album theme
+- Smooth volume fade-in on Play, Next & Previous, plus native gapless playback
+- Reorderable playing queue with remove, clear upcoming & Save Queue as Playlist
+- 10-band custom equalizer + preamp, Slowed + Reverb, Sleep Timer with fade-out & synced .lrc lyrics
 
-This app respects your freedom and privacy:
+IPTV / Live TV & Network:
+- Add M3U/M3U8 URLs, import local playlists, or sign in with Xtream Codes
+- Channel logos (tvg-logo), category filter chips (group-title) & favorite channels
+- Live stream auto-reconnect plus custom HTTP User-Agent & Referer headers
+- Unified SMB, FTP & WebDAV browser supporting 24 video & 14 audio formats
+- Playlist parser supporting .m3u, .m3u8, .pls, .xspf & .cue
 
-* No trackers
-* No advertisements
-* Fully open source
-* No unnecessary permissions
+Privacy, Design & Languages:
+- Adaptive tablet layout, Home Screen Mini Widget, App Shortcuts & Quick Settings Tile
+- Private Vault protected with salted SHA-256 PIN & biometric fingerprint unlock
+- Full XML backup & restore
+- English & Hindi (values-hi) support
+- Free, open source, zero ads, and zero trackers
