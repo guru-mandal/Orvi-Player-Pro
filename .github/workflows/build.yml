@@ -38,6 +38,9 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      - name: Run unit tests
+        run: ./gradlew testStandardDebugUnitTest --stacktrace
+
       - name: Build with Gradle
         run: ./gradlew assembleStandardRelease --stacktrace
 

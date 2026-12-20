@@ -234,6 +234,7 @@ class MPVView(
     MPVLib.setOptionString("alang", "")
     MPVLib.setOptionString("audio-delay", (audioPreferences.defaultAudioDelay.get() / 1000.0).toString())
     MPVLib.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())
+    MPVLib.setOptionString("gapless-audio", audioPreferences.gaplessAudio.get().mpvValue)
     MPVLib.setOptionString("volume-max", (audioPreferences.volumeBoostCap.get() + 100).toString())
     
     // Combined audio filter chain (reverse stereo, normalization, equalizer presets)

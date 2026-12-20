@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,7 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import app.marlboroadvance.mpvex.BuildConfig
+import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.presentation.Screen
+import app.marlboroadvance.mpvex.presentation.components.WhatsNewDialog
+import org.koin.compose.koinInject
 import app.marlboroadvance.mpvex.ui.browser.audio.AudioListScreen
 import app.marlboroadvance.mpvex.ui.browser.folderlist.FolderListScreen
 import app.marlboroadvance.mpvex.ui.browser.networkstreaming.NetworkStreamingScreen
@@ -137,6 +142,19 @@ object MainScreen : Screen {
 
     val hideNavigationBar by _shouldHideNavigationBar.collectAsState()
     val pendingShortcutTab by _pendingShortcutTab.collectAsState()
+    val appearancePreferences = koinInject<AppearancePreferences>()
+    var showWhatsNew by remember {
+      mutableStateOf(appearancePreferences.lastSeenVersionCode.get() < BuildConfig.VERSION_CODE)
+    }
+
+    if (showWhatsNew) {
+      WhatsNewDialog(
+        onDismiss = {
+          appearancePreferences.lastSeenVersionCode.set(BuildConfig.VERSION_CODE)
+          showWhatsNew = false
+        },
+      )
+    }
 
     LaunchedEffect(pendingShortcutTab) {
       val requested = pendingShortcutTab ?: return@LaunchedEffect

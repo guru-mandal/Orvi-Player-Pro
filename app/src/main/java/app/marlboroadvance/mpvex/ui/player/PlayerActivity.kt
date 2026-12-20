@@ -1356,6 +1356,42 @@ class PlayerActivity :
     }
   }
 
+  internal fun movePlaylistItem(fromIndex: Int, toIndex: Int) {
+    if (fromIndex == toIndex) return
+    if (fromIndex !in playlist.indices || toIndex !in playlist.indices) return
+    val mutable = playlist.toMutableList()
+    val moved = mutable.removeAt(fromIndex)
+    mutable.add(toIndex, moved)
+    playlist = mutable
+    playlistIndex = when (playlistIndex) {
+      fromIndex -> toIndex
+      in (fromIndex + 1)..toIndex -> playlistIndex - 1
+      in toIndex until fromIndex -> playlistIndex + 1
+      else -> playlistIndex
+    }
+    shuffledIndices = emptyList()
+    shuffledPosition = 0
+  }
+
+  internal fun removePlaylistItem(index: Int) {
+    if (index !in playlist.indices || index == playlistIndex) return
+    val mutable = playlist.toMutableList()
+    mutable.removeAt(index)
+    playlist = mutable
+    if (index < playlistIndex) {
+      playlistIndex = (playlistIndex - 1).coerceAtLeast(0)
+    }
+    shuffledIndices = emptyList()
+    shuffledPosition = 0
+  }
+
+  internal fun clearUpcomingPlaylist() {
+    if (playlist.isEmpty() || playlistIndex !in playlist.indices) return
+    playlist = playlist.subList(0, playlistIndex + 1).toList()
+    shuffledIndices = emptyList()
+    shuffledPosition = 0
+  }
+
   /**
    * Extracts the URI from the intent based on intent type.
    *

@@ -29,6 +29,9 @@ class AudioPreferences(
   // Favorites for Music tracks (file paths)
   val favoriteTracks = preferenceStore.getStringSet("audio_favorite_tracks", emptySet())
 
+  // Gapless playback between consecutive audio tracks
+  val gaplessAudio = preferenceStore.getEnum("audio_gapless_mode", GaplessAudioMode.Auto)
+
   fun getEqBandGains(): List<Float> {
     val parsed = eqBands.get().split(",").mapNotNull { it.trim().toFloatOrNull() }
     return List(EQ_FREQUENCIES.size) { index ->
@@ -129,4 +132,13 @@ enum class AudioChannels(
   Mono(R.string.pref_audio_channels_mono, "audio-channels", "mono"),
   Stereo(R.string.pref_audio_channels_stereo, "audio-channels", "stereo"),
   ReverseStereo(R.string.pref_audio_channels_stereo_reversed, "af", "pan=[stereo|c0=c1|c1=c0]"),
+}
+
+enum class GaplessAudioMode(
+  val label: String,
+  val mpvValue: String,
+) {
+  Off("Off", "no"),
+  Auto("Auto (weak)", "weak"),
+  Yes("Always on", "yes"),
 }

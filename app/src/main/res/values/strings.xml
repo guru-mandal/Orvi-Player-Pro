@@ -511,4 +511,32 @@
   <string name="shortcut_recents_long">Continue Watching</string>
   <string name="shortcut_network_short">Streams</string>
   <string name="shortcut_network_long">Network Streams</string>
+  <!-- Player button labels -->
+  <string name="btn_label_back">Back Arrow</string>
+  <string name="btn_label_title">Video Title</string>
+  <string name="btn_label_bookmarks">Chapters / Bookmarks</string>
+  <string name="btn_label_speed">Playback Speed</string>
+  <string name="btn_label_decoder">Decoder</string>
+  <string name="btn_label_rotation">Screen Rotation</string>
+  <string name="btn_label_frame_nav">Frame Navigation</string>
+  <string name="btn_label_zoom">Video Zoom</string>
+  <string name="btn_label_pip">Picture-in-Picture</string>
+  <string name="btn_label_aspect">Aspect Ratio</string>
+  <string name="btn_label_lock">Lock Controls</string>
+  <string name="btn_label_audio">Audio Track</string>
+  <string name="btn_label_subtitles">Subtitles</string>
+  <string name="btn_label_more">More Options</string>
+  <string name="btn_label_chapter">Current Chapter</string>
+  <string name="btn_label_repeat_mode">Repeat Mode</string>
+  <string name="btn_label_shuffle">Shuffle</string>
+  <string name="btn_label_mirror">Horizontal Flip</string>
+  <string name="btn_label_vertical_flip">Vertical Flip</string>
+  <string name="btn_label_ab_loop">A-B Loop</string>
+  <string name="btn_label_custom_skip">Custom Skip</string>
+  <string name="btn_label_background_playback">Background Playback</string>
+  <string name="btn_label_none">None</string>
+  <string name="preview_chapter_sample">1:06 • Chapter 1</string>
+  <!-- What's New dialog -->
+  <string name="whats_new_title">What\'s New in v%s</string>
+  <string name="whats_new_button">What\'s New</string>
 </resources>

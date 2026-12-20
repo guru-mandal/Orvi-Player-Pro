@@ -7,7 +7,7 @@ on:
       version:
         description: 'Release tag (must match app versionName)'
         required: true
-        default: 'v2.9.1'
+        default: 'v3.0.0'
         type: string
   push:
     tags:
@@ -60,6 +60,8 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Install Android SDK platform
         run: sdkmanager "platforms;android-36.1" "build-tools;34.0.0"
+      - name: Run unit tests
+        run: bash gradlew testStandardDebugUnitTest --stacktrace
       - name: Build release APKs
         run: bash gradlew assembleStandardRelease --stacktrace
       - name: Sign and verify APKs

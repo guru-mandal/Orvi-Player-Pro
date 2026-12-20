@@ -28,6 +28,7 @@ class AppearancePreferences(
   val showUnplayedOldVideoLabel = preferenceStore.getBoolean("show_unplayed_old_video_label", true)
   val unplayedOldVideoDays = preferenceStore.getInt("unplayed_old_video_days", 7)
   val seekbarStyle = preferenceStore.getEnum("seekbar_style", SeekbarStyle.Standard)
+  val lastSeenVersionCode = preferenceStore.getInt("last_seen_version_code", 0)
 
   val topLeftControls =
     preferenceStore.getString(

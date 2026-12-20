@@ -1603,6 +1603,24 @@ class PlayerViewModel(
     activity.playPlaylistItem(index)
   }
 
+  fun movePlaylistItem(fromIndex: Int, toIndex: Int) {
+    val activity = host as? PlayerActivity ?: return
+    activity.movePlaylistItem(fromIndex, toIndex)
+    refreshPlaylistItems()
+  }
+
+  fun removePlaylistItem(index: Int) {
+    val activity = host as? PlayerActivity ?: return
+    activity.removePlaylistItem(index)
+    refreshPlaylistItems()
+  }
+
+  fun clearUpcomingPlaylist() {
+    val activity = host as? PlayerActivity ?: return
+    activity.clearUpcomingPlaylist()
+    refreshPlaylistItems()
+  }
+
   /**
    * Refreshes the playlist items to update the currently playing indicator.
    * Called when a new video starts playing to update the playlist UI.

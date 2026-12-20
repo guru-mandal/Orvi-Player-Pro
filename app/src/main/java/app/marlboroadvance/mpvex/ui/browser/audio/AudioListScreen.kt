@@ -32,12 +32,16 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,8 +51,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -100,6 +106,20 @@ private enum class AudioSort(val label: String) {
   Duration("Duration"),
 }
 
+private enum class MusicLibraryTab(val label: String) {
+  Songs("Songs"),
+  Artists("Artists"),
+  Albums("Albums"),
+}
+
+private data class AudioGroupItem(
+  val key: String,
+  val subtitle: String,
+  val tracks: List<AudioTrackItem>,
+) {
+  val totalDurationMs: Long = tracks.sumOf { it.durationMs }
+}
+
 @Serializable
 object AudioListScreen : Screen {
   @OptIn(ExperimentalMaterial3Api::class)
@@ -126,6 +146,8 @@ object AudioListScreen : Screen {
     var isSearchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(AudioSort.Recent) }
+    var selectedTab by remember { mutableStateOf(MusicLibraryTab.Songs) }
+    var selectedGroupKey by remember { mutableStateOf<String?>(null) }
 
     val loadTracks: () -> Unit = {
       if (hasPermission) {
@@ -162,12 +184,21 @@ object AudioListScreen : Screen {
       onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val visibleTracks = remember(tracks, searchQuery, sortMode) {
+    val visibleTracks = remember(tracks, searchQuery, sortMode, selectedGroupKey, selectedTab) {
       val q = searchQuery.trim().lowercase(Locale.US)
-      val filtered = if (q.isEmpty()) {
-        tracks
+      val baseTracks = if (selectedGroupKey != null) {
+        when (selectedTab) {
+          MusicLibraryTab.Artists -> tracks.filter { cleanArtist(it.artist) == selectedGroupKey }
+          MusicLibraryTab.Albums -> tracks.filter { cleanAlbum(it.album) == selectedGroupKey }
+          MusicLibraryTab.Songs -> tracks
+        }
       } else {
-        tracks.filter {
+        tracks
+      }
+      val filtered = if (q.isEmpty()) {
+        baseTracks
+      } else {
+        baseTracks.filter {
           it.title.lowercase(Locale.US).contains(q) ||
             it.artist.lowercase(Locale.US).contains(q) ||
             it.album.lowercase(Locale.US).contains(q)
@@ -178,6 +209,37 @@ object AudioListScreen : Screen {
         AudioSort.Recent -> filtered.sortedByDescending { it.dateModified }
         AudioSort.Duration -> filtered.sortedByDescending { it.durationMs }
       }
+    }
+
+    val artistGroups = remember(tracks, searchQuery) {
+      val q = searchQuery.trim().lowercase(Locale.US)
+      tracks
+        .groupBy { cleanArtist(it.artist) }
+        .map { (artist, group) ->
+          AudioGroupItem(
+            key = artist,
+            subtitle = "${group.size} track${if (group.size == 1) "" else "s"} • ${formatDuration(group.sumOf { it.durationMs })}",
+            tracks = group,
+          )
+        }
+        .filter { q.isEmpty() || it.key.lowercase(Locale.US).contains(q) }
+        .sortedBy { it.key.lowercase(Locale.US) }
+    }
+
+    val albumGroups = remember(tracks, searchQuery) {
+      val q = searchQuery.trim().lowercase(Locale.US)
+      tracks
+        .groupBy { cleanAlbum(it.album) }
+        .map { (album, group) ->
+          val artistLabel = group.map { cleanArtist(it.artist) }.distinct().take(2).joinToString(", ")
+          AudioGroupItem(
+            key = album,
+            subtitle = "$artistLabel • ${group.size} track${if (group.size == 1) "" else "s"}",
+            tracks = group,
+          )
+        }
+        .filter { q.isEmpty() || it.key.lowercase(Locale.US).contains(q) }
+        .sortedBy { it.key.lowercase(Locale.US) }
     }
 
     Scaffold(
@@ -263,24 +325,62 @@ object AudioListScreen : Screen {
             }
           }
         } else {
-          // Sort chips & quick queue controls
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            AudioSort.entries.forEach { mode ->
-              FilterChip(
-                selected = sortMode == mode,
-                onClick = { sortMode = mode },
-                label = { Text(mode.label) },
+          // Songs / Artists / Albums tabs
+          PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+            MusicLibraryTab.entries.forEach { tab ->
+              Tab(
+                selected = selectedTab == tab,
+                onClick = {
+                  selectedTab = tab
+                  selectedGroupKey = null
+                },
+                text = { Text(tab.label) },
               )
             }
           }
 
-          if (visibleTracks.isNotEmpty()) {
+          if (selectedGroupKey != null) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              AssistChip(
+                onClick = { selectedGroupKey = null },
+                label = { Text(selectedGroupKey.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Clear filter",
+                    modifier = Modifier.size(16.dp),
+                  )
+                },
+              )
+            }
+          }
+
+          val showingGroups = selectedGroupKey == null && selectedTab != MusicLibraryTab.Songs
+          if (!showingGroups) {
+            // Sort chips & quick queue controls
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              AudioSort.entries.forEach { mode ->
+                FilterChip(
+                  selected = sortMode == mode,
+                  onClick = { sortMode = mode },
+                  label = { Text(mode.label) },
+                )
+              }
+            }
+          }
+
+          if (!showingGroups && visibleTracks.isNotEmpty()) {
             Row(
               modifier = Modifier
                 .fillMaxWidth()
@@ -349,6 +449,83 @@ object AudioListScreen : Screen {
                 CircularProgressIndicator()
               }
             }
+            showingGroups -> {
+              val groups = if (selectedTab == MusicLibraryTab.Artists) artistGroups else albumGroups
+              val groupIcon = if (selectedTab == MusicLibraryTab.Artists) Icons.Filled.Person else Icons.Filled.Album
+              if (groups.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                  Text(
+                    text = "No matching ${selectedTab.label.lowercase(Locale.US)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              } else {
+                LazyColumn(
+                  modifier = Modifier.fillMaxSize(),
+                  contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = bottomPadding + 24.dp,
+                  ),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  itemsIndexed(groups, key = { _, g -> g.key }) { _, group ->
+                    Surface(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { selectedGroupKey = group.key },
+                      shape = RoundedCornerShape(18.dp),
+                      color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.90f),
+                      border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    ) {
+                      Row(
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                      ) {
+                        Box(
+                          modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                              Brush.linearGradient(
+                                listOf(Color(0xFF0EA5E9), Color(0xFF6366F1)),
+                              ),
+                            ),
+                          contentAlignment = Alignment.Center,
+                        ) {
+                          Icon(groupIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                          Text(
+                            text = group.key,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                          Text(
+                            text = group.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                        IconButton(onClick = { launchAudioQueue(context, group.tracks, 0) }) {
+                          Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${group.key}", tint = MaterialTheme.colorScheme.primary)
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
             visibleTracks.isEmpty() -> {
               Column(
                 modifier = Modifier
@@ -390,6 +567,7 @@ object AudioListScreen : Screen {
                     AudioTrackCard(
                       track = track,
                       onClick = { launchAudioQueue(context, visibleTracks, index) },
+                      onShare = { shareAudioTrack(context, track) },
                     )
                   }
                 }
@@ -408,6 +586,7 @@ object AudioListScreen : Screen {
                     AudioTrackCard(
                       track = track,
                       onClick = { launchAudioQueue(context, visibleTracks, index) },
+                      onShare = { shareAudioTrack(context, track) },
                     )
                   }
                 }
@@ -424,6 +603,7 @@ object AudioListScreen : Screen {
 private fun AudioTrackCard(
   track: AudioTrackItem,
   onClick: () -> Unit,
+  onShare: () -> Unit,
 ) {
   Surface(
     modifier = Modifier
@@ -484,12 +664,38 @@ private fun AudioTrackCard(
           color = MaterialTheme.colorScheme.outline,
         )
       }
+      IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+        Icon(
+          imageVector = Icons.Filled.Share,
+          contentDescription = "Share track",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(18.dp),
+        )
+      }
       Icon(
         imageVector = Icons.Filled.PlayArrow,
         contentDescription = "Play",
         tint = MaterialTheme.colorScheme.primary,
       )
     }
+  }
+}
+
+private fun cleanArtist(raw: String): String =
+  raw.trim().takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) } ?: "Unknown Artist"
+
+private fun cleanAlbum(raw: String): String =
+  raw.trim().takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) } ?: "Unknown Album"
+
+private fun shareAudioTrack(context: Context, track: AudioTrackItem) {
+  runCatching {
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+      type = "audio/*"
+      putExtra(Intent.EXTRA_STREAM, track.uri)
+      putExtra(Intent.EXTRA_TITLE, track.title)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(shareIntent, track.title))
   }
 }
 

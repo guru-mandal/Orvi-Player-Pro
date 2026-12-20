@@ -23,8 +23,8 @@ android {
     applicationId = "app.orvi.player.pro"
     minSdk = 26
     targetSdk = 36
-    versionCode = 291
-    versionName = "2.9.1"
+    versionCode = 300
+    versionName = "3.0.0"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -227,6 +227,7 @@ dependencies {
   implementation(libs.nanohttpd)
   implementation(libs.lazycolumnscrollbar)
   implementation(libs.reorderable)
+  testImplementation(libs.junit)
 }
 
 /* ---------------- Git helpers ---------------- */

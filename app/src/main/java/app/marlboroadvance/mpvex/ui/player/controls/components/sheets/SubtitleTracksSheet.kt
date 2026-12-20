@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.ui.player.controls.components.sheets
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -11,15 +12,18 @@ import app.marlboroadvance.mpvex.presentation.components.OrviSlider as Slider
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.SubtitleEncoding
 import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.ui.player.TrackNode
 import app.marlboroadvance.mpvex.ui.theme.spacing
+import app.marlboroadvance.mpvex.utils.media.SubtitleSearchHelper
 import `is`.xyz.mpv.MPVLib
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -121,7 +125,13 @@ fun SubtitlesSheet(
     footer = {
       var liveScale by remember { mutableFloatStateOf(MPVLib.getPropertyFloat("sub-scale") ?: subtitlesPreferences.subScale.get()) }
       var livePos by remember { mutableFloatStateOf((MPVLib.getPropertyInt("sub-pos") ?: subtitlesPreferences.subPos.get()).toFloat()) }
+      var liveDelaySec by remember { mutableDoubleStateOf(MPVLib.getPropertyDouble("sub-delay") ?: 0.0) }
       val selectedEncoding by subtitlesPreferences.subtitleEncoding.collectAsState()
+      val context = LocalContext.current
+      val mediaTitle = remember {
+        MPVLib.getPropertyString("media-title")?.takeIf { it.isNotBlank() }
+          ?: MPVLib.getPropertyString("filename").orEmpty()
+      }
 
       Column(
         modifier = Modifier
@@ -130,6 +140,63 @@ fun SubtitlesSheet(
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Quick Sync",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Text(
+            text = String.format(Locale.US, "%+.0f ms", liveDelaySec * 1000.0),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          items(listOf(-500 to "-500ms", -100 to "-100ms", 0 to "Reset", 100 to "+100ms", 500 to "+500ms")) { (deltaMs, label) ->
+            AssistChip(
+              onClick = {
+                val next = if (deltaMs == 0) 0.0 else liveDelaySec + (deltaMs / 1000.0)
+                liveDelaySec = next
+                MPVLib.setPropertyDouble("sub-delay", next)
+              },
+              label = { Text(label) },
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedButton(
+            onClick = {
+              val url = SubtitleSearchHelper.buildOpenSubtitlesUrl(mediaTitle)
+              runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+            },
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("OpenSubtitles", maxLines = 1)
+          }
+          OutlinedButton(
+            onClick = {
+              val url = SubtitleSearchHelper.buildSubDlUrl(mediaTitle)
+              runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+            },
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("SubDL", maxLines = 1)
+          }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,

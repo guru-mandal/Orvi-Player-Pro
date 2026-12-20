@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
@@ -41,6 +42,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -60,6 +64,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.marlboroadvance.mpvex.BuildConfig
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.presentation.Screen
+import app.marlboroadvance.mpvex.presentation.components.WhatsNewDialog
 import app.marlboroadvance.mpvex.presentation.crash.CrashActivity.Companion.collectDeviceInfo
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import app.marlboroadvance.mpvex.utils.update.UpdateViewModel
@@ -89,6 +94,11 @@ object AboutScreen : Screen {
       null
     }
     val updateState by (updateViewModel?.updateState ?: MutableStateFlow(UpdateViewModel.UpdateState.Idle)).collectAsState()
+    var showWhatsNew by remember { mutableStateOf(false) }
+
+    if (showWhatsNew) {
+      WhatsNewDialog(onDismiss = { showWhatsNew = false })
+    }
 
     // Show toast when no update is available after manual check (only if update feature is enabled)
     LaunchedEffect(updateState) {
@@ -335,7 +345,21 @@ object AboutScreen : Screen {
                     
                     PreferenceDivider()
                     
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { showWhatsNew = true },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.primaryContainer,
+                                contentColor = cs.onPrimaryContainer
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                        ) {
+                             Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(18.dp))
+                             Spacer(Modifier.width(8.dp))
+                             Text(stringResource(R.string.whats_new_button), fontWeight = FontWeight.SemiBold)
+                        }
                         Button(
                             onClick = { updateViewModel.checkForUpdate(manual = true) },
                             modifier = Modifier.fillMaxWidth().height(50.dp),

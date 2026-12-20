@@ -26,6 +26,7 @@ import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AudioChannels
 import app.marlboroadvance.mpvex.preferences.AudioEqualizerPreset
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.GaplessAudioMode
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
@@ -176,6 +177,22 @@ object AudioPreferencesScreen : Screen {
             summary = {
               Text(
                 text = audioEqualizerPreset.label,
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+          )
+
+          PreferenceDivider()
+          val gaplessAudio by preferences.gaplessAudio.collectAsState()
+          ListPreference(
+            value = gaplessAudio,
+            onValueChange = { preferences.gaplessAudio.set(it) },
+            values = GaplessAudioMode.entries,
+            valueToText = { AnnotatedString(it.label) },
+            title = { Text(text = "Gapless Audio Playback") },
+            summary = {
+              Text(
+                text = gaplessAudio.label,
                 color = MaterialTheme.colorScheme.outline,
               )
             },

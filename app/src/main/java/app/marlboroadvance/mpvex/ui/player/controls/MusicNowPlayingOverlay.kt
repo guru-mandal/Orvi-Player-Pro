@@ -65,7 +65,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Block
@@ -865,14 +868,15 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  // Playing Queue Sheet (view current tracks & jump directly)
+  // Playing Queue Sheet (view, reorder, remove, clear upcoming & jump directly)
   if (showQueueSheet) {
     val queueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val queueItems = remember(mediaPath, mediaTitle) {
+    var queueRefreshKey by remember { mutableIntStateOf(0) }
+    val queueItems = remember(mediaPath, mediaTitle, queueRefreshKey) {
       viewModel.getPlaylistData().orEmpty()
     }
     val queueListState = rememberLazyListState()
-    LaunchedEffect(queueItems) {
+    LaunchedEffect(mediaPath, mediaTitle) {
       val currentIdx = queueItems.indexOfFirst { it.isPlaying }
       if (currentIdx >= 0) {
         queueListState.scrollToItem((currentIdx - 2).coerceAtLeast(0))
@@ -888,25 +892,44 @@ fun MusicNowPlayingOverlay(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .height(440.dp)
+          .height(460.dp)
           .navigationBarsPadding()
           .padding(horizontal = 16.dp),
       ) {
-        Text(
-          text = "Playing Queue",
-          style = MaterialTheme.typography.titleLarge,
-          fontWeight = FontWeight.Bold,
-          color = Color.White,
-          modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = if (queueItems.isNotEmpty()) "${queueItems.size} tracks" else "Single track playing",
-          style = MaterialTheme.typography.bodySmall,
-          color = Color.White.copy(alpha = 0.65f),
-          modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Playing Queue",
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+              color = Color.White,
+              modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = if (queueItems.isNotEmpty()) "${queueItems.size} tracks" else "Single track playing",
+              style = MaterialTheme.typography.bodySmall,
+              color = Color.White.copy(alpha = 0.65f),
+              modifier = Modifier.padding(horizontal = 4.dp),
+            )
+          }
+          val playingIdx = queueItems.indexOfFirst { it.isPlaying }
+          if (playingIdx >= 0 && playingIdx < queueItems.lastIndex) {
+            TextButton(
+              onClick = {
+                viewModel.clearUpcomingPlaylist()
+                queueRefreshKey++
+              },
+            ) {
+              Text("Clear upcoming", color = Color(0xFF38BDF8))
+            }
+          }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
         if (queueItems.isEmpty()) {
           Box(
             modifier = Modifier
@@ -926,7 +949,7 @@ fun MusicNowPlayingOverlay(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            itemsIndexed(queueItems) { _, item ->
+            itemsIndexed(queueItems, key = { idx, item -> "${item.uri}_$idx" }) { listPos, item ->
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
@@ -938,9 +961,9 @@ fun MusicNowPlayingOverlay(
                     viewModel.playPlaylistItem(item.index)
                     showQueueSheet = false
                   }
-                  .padding(horizontal = 12.dp, vertical = 10.dp),
+                  .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Icon(
                   imageVector = if (item.isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
@@ -964,11 +987,54 @@ fun MusicNowPlayingOverlay(
                     )
                   }
                 }
-                Text(
-                  text = "${item.index + 1}",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = Color.White.copy(alpha = 0.45f),
-                )
+                if (listPos > 0) {
+                  IconButton(
+                    onClick = {
+                      viewModel.movePlaylistItem(item.index, item.index - 1)
+                      queueRefreshKey++
+                    },
+                    modifier = Modifier.size(32.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.KeyboardArrowUp,
+                      contentDescription = "Move up",
+                      tint = Color.White.copy(alpha = 0.7f),
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                }
+                if (listPos < queueItems.lastIndex) {
+                  IconButton(
+                    onClick = {
+                      viewModel.movePlaylistItem(item.index, item.index + 1)
+                      queueRefreshKey++
+                    },
+                    modifier = Modifier.size(32.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.KeyboardArrowDown,
+                      contentDescription = "Move down",
+                      tint = Color.White.copy(alpha = 0.7f),
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                }
+                if (!item.isPlaying) {
+                  IconButton(
+                    onClick = {
+                      viewModel.removePlaylistItem(item.index)
+                      queueRefreshKey++
+                    },
+                    modifier = Modifier.size(32.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.Close,
+                      contentDescription = "Remove from queue",
+                      tint = Color.White.copy(alpha = 0.55f),
+                      modifier = Modifier.size(16.dp),
+                    )
+                  }
+                }
               }
             }
           }
