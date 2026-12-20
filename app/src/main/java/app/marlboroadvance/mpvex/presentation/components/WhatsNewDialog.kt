@@ -31,12 +31,12 @@ fun WhatsNewDialog(
 ) {
   val versionName = BuildConfig.VERSION_NAME.substringBefore('-')
   val items = listOf(
+    "In-app Web Player for HTML live stream pages with auto-routing & fullscreen landscape",
+    "Built-in Pop-up, Ad, JS Dialog, Telegram/WhatsApp & Off-Site Redirect Blocker",
+    "Background music playback fix on minimize & network Up Next popup fix (from v3.1.1)",
     "Smooth Volume Fade-In on Play, Next & Previous (toggle in Audio Settings)",
-    "IPTV / Live TV in Network tab: M3U URL, local import & Xtream Codes login",
-    "IPTV channel logos, category filter chips, favorites, auto-reconnect & custom User-Agent/Referer",
+    "IPTV / Live TV in Network tab: M3U URL, local import, Xtream Codes, logos & favorites",
     "Music Library: real album cover thumbnails, Add to Playlist & Save Queue as Playlist",
-    "Unified 24 video + 14 audio formats across SMB, FTP & WebDAV + .pls/.xspf/.cue playlists",
-    "Extended subtitle auto-load (.idx, .sup, .smi, .ttml) & expanded Hindi localization",
   )
 
   AlertDialog(
