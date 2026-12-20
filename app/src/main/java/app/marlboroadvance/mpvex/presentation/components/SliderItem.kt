@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import app.marlboroadvance.mpvex.presentation.components.OrviSlider as Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -69,6 +69,7 @@ fun SliderItem(
       modifier = Modifier.weight(1.5f),
       valueRange = min.toFloat()..max.toFloat(),
       steps = max - min,
+      valueLabel = { valueText },
     )
   }
 }
@@ -119,6 +120,7 @@ fun SliderItem(
       modifier = Modifier.weight(1.5f),
       valueRange = min..max,
       steps = steps,
+      valueLabel = { valueText },
     )
   }
 }
@@ -200,6 +202,7 @@ fun VerticalSlider(
     value = value.toFloat(),
     valueRange = min.toFloat()..max.toFloat(),
     onValueChange = { onValueChange(it.toInt()) },
+    showValue = false,
   )
 }
 

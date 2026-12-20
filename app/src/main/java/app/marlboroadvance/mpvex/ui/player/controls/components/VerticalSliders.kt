@@ -41,12 +41,12 @@ import kotlin.math.roundToInt
 fun percentage(
   value: Float,
   range: ClosedFloatingPointRange<Float>,
-): Float = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+): Float = if (range.endInclusive > range.start) ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f) else 0f
 
 fun percentage(
   value: Int,
   range: ClosedRange<Int>,
-): Float = ((value - range.start - 0f) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+): Float = if (range.endInclusive > range.start) ((value - range.start - 0f) / (range.endInclusive - range.start)).coerceIn(0f, 1f) else 0f
 
 @Composable
 fun VerticalSlider(
@@ -56,41 +56,9 @@ fun VerticalSlider(
   overflowValue: Float? = null,
   overflowRange: ClosedFloatingPointRange<Float>? = null,
 ) {
-  val coercedValue = value.coerceIn(range)
-  Box(
-    modifier =
-      modifier
-        .height(120.dp)
-        .aspectRatio(0.2f)
-        .clip(RoundedCornerShape(16.dp))
-        .background(MaterialTheme.colorScheme.background)
-        .border(
-          width = 1.dp,
-          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-          shape = RoundedCornerShape(16.dp),
-        ),
-    contentAlignment = Alignment.BottomCenter,
-  ) {
-    val targetHeight by animateFloatAsState(percentage(coercedValue, range), label = "vsliderheight")
-    Box(
-      Modifier
-        .fillMaxWidth()
-        .fillMaxHeight(targetHeight)
-        .background(MaterialTheme.colorScheme.tertiary),
-    )
-    if (overflowRange != null && overflowValue != null) {
-      val overflowHeight by animateFloatAsState(
-        percentage(overflowValue, overflowRange),
-        label = "vslideroverflowheight",
-      )
-      Box(
-        Modifier
-          .fillMaxWidth()
-          .fillMaxHeight(overflowHeight)
-          .background(MaterialTheme.colorScheme.errorContainer),
-      )
-    }
-  }
+  val fraction = percentage(value.coerceIn(range), range)
+  val overflow = if (overflowValue != null && overflowRange != null) percentage(overflowValue, overflowRange) else 0f
+  VerticalProgressTrack(fraction, overflow, modifier)
 }
 
 @Composable
@@ -101,40 +69,30 @@ fun VerticalSlider(
   overflowValue: Int? = null,
   overflowRange: ClosedRange<Int>? = null,
 ) {
-  val coercedValue = value.coerceIn(range)
-  Box(
-    modifier =
-      modifier
-        .height(120.dp)
-        .aspectRatio(0.2f)
-        .clip(RoundedCornerShape(16.dp))
-        .background(MaterialTheme.colorScheme.background)
-        .border(
-          width = 1.dp,
-          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-          shape = RoundedCornerShape(16.dp),
-        ),
-    contentAlignment = Alignment.BottomCenter,
-  ) {
-    val targetHeight by animateFloatAsState(percentage(coercedValue, range), label = "vsliderheight")
-    Box(
-      Modifier
-        .fillMaxWidth()
-        .fillMaxHeight(targetHeight)
-        .background(MaterialTheme.colorScheme.tertiary),
-    )
-    if (overflowRange != null && overflowValue != null) {
-      val overflowHeight by animateFloatAsState(
-        percentage(overflowValue, overflowRange),
-        label = "vslideroverflowheight",
-      )
-      Box(
-        Modifier
-          .fillMaxWidth()
-          .fillMaxHeight(overflowHeight)
-          .background(MaterialTheme.colorScheme.errorContainer),
-      )
-    }
+  val fraction = percentage(value.coerceIn(range), range)
+  val overflow = if (overflowValue != null && overflowRange != null) percentage(overflowValue, overflowRange) else 0f
+  VerticalProgressTrack(fraction, overflow, modifier)
+}
+
+@Composable
+private fun VerticalProgressTrack(fraction: Float, overflow: Float, modifier: Modifier) {
+  val progress by animateFloatAsState(fraction, label = "orviVerticalProgress")
+  val boost by animateFloatAsState(overflow, label = "orviVerticalBoost")
+  val active = MaterialTheme.colorScheme.primary
+  val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+  val boostColor = MaterialTheme.colorScheme.errorContainer
+  androidx.compose.foundation.Canvas(modifier.height(120.dp).width(24.dp)) {
+    val radius = 6.dp.toPx()
+    val bottom = size.height - radius
+    val top = radius
+    val centerX = size.width / 2f
+    val y = bottom - (bottom - top) * progress
+    val boostY = bottom - (bottom - top) * boost
+    val stroke = 4.dp.toPx()
+    drawLine(inactive, androidx.compose.ui.geometry.Offset(centerX, bottom), androidx.compose.ui.geometry.Offset(centerX, top), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+    if (progress > 0f) drawLine(active, androidx.compose.ui.geometry.Offset(centerX, bottom), androidx.compose.ui.geometry.Offset(centerX, y), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+    if (boost > 0f) drawLine(boostColor, androidx.compose.ui.geometry.Offset(centerX, bottom), androidx.compose.ui.geometry.Offset(centerX, boostY), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+    drawCircle(if (boost > 0f) boostColor else active, radius, androidx.compose.ui.geometry.Offset(centerX, y))
   }
 }
 

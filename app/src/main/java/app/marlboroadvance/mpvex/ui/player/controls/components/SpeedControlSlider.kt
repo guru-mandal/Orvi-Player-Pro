@@ -119,7 +119,7 @@ fun SpeedControlSlider(
             Canvas(
               modifier = Modifier
                 .width(280.dp)
-                .height(3.dp),
+                .height(14.dp),
             ) {
               val trackWidth = size.width
               val trackHeight = 3.dp.toPx()
@@ -145,19 +145,11 @@ fun SpeedControlSlider(
                 cap = StrokeCap.Round,
               )
               
-              // Draw tick marks for each speed preset
-              speedPresets.forEachIndexed { index, _ ->
-                val tickX = index * segmentWidth
-                drawCircle(
-                  color = if (index <= currentIndex) {
-                    primaryColor
-                  } else {
-                    onSurfaceColor.copy(alpha = 0.7f)
-                  },
-                  radius = 2.5.dp.toPx(),
-                  center = Offset(tickX, centerY),
-                )
-              }
+              drawCircle(
+                color = primaryColor,
+                radius = 6.dp.toPx(),
+                center = Offset(progressX, centerY),
+              )
             }
         
         // Current speed display
