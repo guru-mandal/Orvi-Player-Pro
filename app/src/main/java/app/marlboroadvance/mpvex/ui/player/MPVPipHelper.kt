@@ -30,6 +30,7 @@ private const val PIP_FORWARD = 4
 class MPVPipHelper(
   private val activity: AppCompatActivity,
   private val mpvView: MPVView,
+  private val allowAutoEnter: () -> Boolean = { true },
 ) : KoinComponent {
   private val playerPreferences: PlayerPreferences by inject()
   private var pipReceiver: BroadcastReceiver? = null
@@ -96,7 +97,7 @@ class MPVPipHelper(
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          setAutoEnterEnabled(playerPreferences.autoPiPOnNavigation.get())
+          setAutoEnterEnabled(allowAutoEnter() && playerPreferences.autoPiPOnNavigation.get())
         }
 
         setActions(createPipActions())
