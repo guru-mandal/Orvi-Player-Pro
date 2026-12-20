@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -119,6 +120,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -153,6 +156,18 @@ private val MusicSurfaceBorder = Color(0xFF283432)
 private val MusicTeal = Color(0xFF80D5C8)
 private val MusicOnTeal = Color(0xFF0B201D)
 private val MusicMuted = Color(0xFFA7B7B4)
+
+private data class MusicDynamicTheme(
+  val bgTop: Color = Color(0xFF151E1D),
+  val bgBottom: Color = MusicBg,
+  val surface: Color = MusicSurface,
+  val border: Color = MusicSurfaceBorder,
+  val accent: Color = MusicTeal,
+  val onAccent: Color = MusicOnTeal,
+  val muted: Color = MusicMuted,
+)
+
+private val DefaultMusicTheme = MusicDynamicTheme()
 
 private data class AudioMetadataInfo(
   val artist: String? = null,
@@ -286,34 +301,60 @@ fun MusicNowPlayingOverlay(
     }
   }
 
+  val art = metadata.artwork
+  val rawTheme = remember(art) { extractMusicTheme(art) }
+  val themeSpec = tween<Color>(durationMillis = 650)
+  val bgTop by animateColorAsState(rawTheme.bgTop, animationSpec = themeSpec, label = "music_bg_top")
+  val bgBottom by animateColorAsState(rawTheme.bgBottom, animationSpec = themeSpec, label = "music_bg_bottom")
+  val surfaceColor by animateColorAsState(rawTheme.surface, animationSpec = themeSpec, label = "music_surface")
+  val borderColor by animateColorAsState(rawTheme.border, animationSpec = themeSpec, label = "music_border")
+  val accentColor by animateColorAsState(rawTheme.accent, animationSpec = themeSpec, label = "music_accent")
+  val onAccentColor by animateColorAsState(rawTheme.onAccent, animationSpec = themeSpec, label = "music_on_accent")
+  val mutedColor by animateColorAsState(rawTheme.muted, animationSpec = themeSpec, label = "music_muted")
+
   BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
-      .background(MusicBg),
+      .background(
+        Brush.verticalGradient(
+          0f to bgTop,
+          0.56f to bgTop,
+          1f to bgBottom,
+        ),
+      ),
   ) {
     val artworkHeight = (maxHeight * 0.36f).coerceIn(120.dp, 420.dp)
-    val art = metadata.artwork
     if (art != null) {
-      // Edge-to-edge art behind the entire screen; shading keeps controls legible.
-      Image(
-        bitmap = art.asImageBitmap(),
-        contentDescription = "Album artwork",
-        contentScale = ContentScale.Crop,
-        alignment = Alignment.TopCenter,
-        modifier = Modifier.matchParentSize(),
-      )
+      // Seamless full-bleed top album artwork that melts into the album-tinted background.
+      val heroHeight = (maxHeight * 0.58f).coerceAtLeast(320.dp)
       Box(
-        Modifier.matchParentSize().background(
-          Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.23f),
-            0.12f to Color.Transparent,
-            0.34f to Color.Black.copy(alpha = 0.10f),
-            0.55f to MusicBg.copy(alpha = 0.74f),
-            0.78f to MusicBg.copy(alpha = 0.88f),
-            1f to MusicBg.copy(alpha = 0.94f),
-          ),
-        ),
-      )
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(heroHeight)
+          .align(Alignment.TopCenter),
+      ) {
+        Image(
+          bitmap = art.asImageBitmap(),
+          contentDescription = "Album artwork",
+          contentScale = ContentScale.Crop,
+          alignment = Alignment.TopCenter,
+          modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+          Modifier
+            .fillMaxSize()
+            .background(
+              Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = 0.24f),
+                0.15f to Color.Transparent,
+                0.52f to Color.Transparent,
+                0.76f to bgTop.copy(alpha = 0.65f),
+                0.92f to bgTop.copy(alpha = 0.95f),
+                1f to bgTop,
+              ),
+            ),
+        )
+      }
     }
     Column(
       modifier = Modifier
@@ -348,8 +389,8 @@ fun MusicNowPlayingOverlay(
             .clip(CircleShape)
             .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = onOpenPlaylist),
           shape = CircleShape,
-          color = MusicSurface.copy(alpha = 0.9f),
-          border = BorderStroke(1.dp, MusicSurfaceBorder),
+          color = surfaceColor.copy(alpha = 0.78f),
+          border = BorderStroke(1.dp, borderColor),
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 10.dp),
@@ -358,7 +399,7 @@ fun MusicNowPlayingOverlay(
           ) {
             Text(
               text = viewModel.getPlaylistInfo() ?: "1/1",
-              color = MaterialTheme.colorScheme.primary,
+              color = accentColor,
               fontFamily = FontFamily.Monospace,
               style = MaterialTheme.typography.bodyMedium,
               maxLines = 1,
@@ -396,7 +437,7 @@ fun MusicNowPlayingOverlay(
           Icon(
             imageVector = Icons.Filled.MusicNote,
             contentDescription = "No album artwork",
-            tint = MusicTeal.copy(alpha = 0.85f),
+            tint = accentColor.copy(alpha = 0.85f),
             modifier = Modifier.size(96.dp),
           )
         }
@@ -430,7 +471,7 @@ fun MusicNowPlayingOverlay(
           Text(
             text = artistLine,
             style = MaterialTheme.typography.bodyMedium,
-            color = MusicMuted,
+            color = mutedColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -446,8 +487,8 @@ fun MusicNowPlayingOverlay(
               audioPreferences.favoriteTracks.set(updated)
             },
           shape = CircleShape,
-          color = MusicSurface,
-          border = BorderStroke(1.dp, MusicSurfaceBorder),
+          color = surfaceColor,
+          border = BorderStroke(1.dp, borderColor),
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -484,9 +525,9 @@ fun MusicNowPlayingOverlay(
           valueRange = 0f..safeDuration,
           valueLabel = { Utils.prettyTime(it.toInt(), false) },
           colors = SliderDefaults.colors(
-            thumbColor = MusicTeal,
-            activeTrackColor = MusicTeal,
-            inactiveTrackColor = MusicSurfaceBorder,
+            thumbColor = accentColor,
+            activeTrackColor = accentColor,
+            inactiveTrackColor = borderColor,
           ),
           modifier = Modifier.fillMaxWidth(),
         )
@@ -497,12 +538,12 @@ fun MusicNowPlayingOverlay(
           Text(
             text = Utils.prettyTime(displayPos.toInt(), false),
             style = MaterialTheme.typography.labelSmall,
-            color = MusicMuted,
+            color = mutedColor,
           )
           Text(
             text = Utils.prettyTime((displayPos - safeDuration).toInt(), true),
             style = MaterialTheme.typography.labelSmall,
-            color = MusicMuted,
+            color = mutedColor,
           )
         }
       }
@@ -521,12 +562,14 @@ fun MusicNowPlayingOverlay(
           Icon(
             imageVector = Icons.Filled.Shuffle,
             contentDescription = "Shuffle",
-            tint = if (shuffleEnabled) MusicTeal else Color.White.copy(alpha = 0.85f),
+            tint = if (shuffleEnabled) accentColor else Color.White.copy(alpha = 0.85f),
             modifier = Modifier.size(24.dp),
           )
         }
         MusicTransportControls(
           paused = paused,
+          accentColor = accentColor,
+          onAccentColor = onAccentColor,
           onPrevious = { viewModel.playPrevious() },
           onNext = { viewModel.playNext() },
           onPlayPause = { viewModel.pauseUnpause() },
@@ -536,7 +579,7 @@ fun MusicNowPlayingOverlay(
           Icon(
             imageVector = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
             contentDescription = "Repeat",
-            tint = if (repeatMode != RepeatMode.OFF) MusicTeal else Color.White.copy(alpha = 0.85f),
+            tint = if (repeatMode != RepeatMode.OFF) accentColor else Color.White.copy(alpha = 0.85f),
             modifier = Modifier.size(24.dp),
           )
         }
@@ -548,7 +591,7 @@ fun MusicNowPlayingOverlay(
       MusicQualityBadge(
         format = formatBadge,
         playing = !paused,
-        accent = remember(metadata.artwork) { artworkBadgeAccent(metadata.artwork) },
+        accent = accentColor,
         outputDevice = outputDevice,
         showOutput = showOutput,
       )
@@ -563,7 +606,7 @@ fun MusicNowPlayingOverlay(
     ModalBottomSheet(
       onDismissRequest = { showMenuSheet = false },
       sheetState = sheetState,
-      containerColor = MusicSurface,
+      containerColor = surfaceColor.copy(alpha = 0.96f),
       contentColor = Color.White,
     ) {
       Column(
@@ -576,6 +619,8 @@ fun MusicNowPlayingOverlay(
           icon = Icons.Filled.GraphicEq,
           title = "10-Band Equalizer",
           subtitle = "Presets, preamp & custom bands",
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             showMenuSheet = false
             onOpenAudioSheet()
@@ -585,6 +630,8 @@ fun MusicNowPlayingOverlay(
           icon = Icons.Filled.Tune,
           title = "Slowed + reverb",
           subtitle = slowedLabel,
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             showMenuSheet = false
             showSlowedDialog = true
@@ -594,6 +641,8 @@ fun MusicNowPlayingOverlay(
           icon = Icons.Outlined.Lyrics,
           title = "Synced lyrics",
           subtitle = if (lyricsLines.isNotEmpty()) "${lyricsLines.size} lines loaded (.lrc)" else "Auto-loads matching .lrc file",
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             showMenuSheet = false
             showLyricsSheet = true
@@ -603,19 +652,23 @@ fun MusicNowPlayingOverlay(
           icon = Icons.AutoMirrored.Filled.PlaylistPlay,
           title = "Playing queue",
           subtitle = viewModel.getPlaylistInfo()?.let { "Track $it" } ?: "View & jump in current queue",
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             showMenuSheet = false
             showQueueSheet = true
           },
         )
         HorizontalDivider(
-          color = MusicSurfaceBorder,
+          color = borderColor,
           modifier = Modifier.padding(vertical = 4.dp, horizontal = 12.dp),
         )
         MusicMenuItem(
           icon = Icons.Filled.Shuffle,
           title = "Shuffle",
           subtitle = if (shuffleEnabled) "On" else "Off",
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             viewModel.toggleShuffle()
             showMenuSheet = false
@@ -629,6 +682,8 @@ fun MusicNowPlayingOverlay(
             RepeatMode.ONE -> "Repeat one"
             RepeatMode.ALL -> "Repeat all"
           },
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             viewModel.cycleRepeatMode()
             showMenuSheet = false
@@ -637,6 +692,8 @@ fun MusicNowPlayingOverlay(
         MusicMenuItem(
           icon = Icons.Filled.Headset,
           title = "Play in background",
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             showMenuSheet = false
             activity?.triggerBackgroundPlayback()
@@ -646,6 +703,8 @@ fun MusicNowPlayingOverlay(
           icon = Icons.Outlined.Timer,
           title = "Sleep timer",
           subtitle = "Presets or stop at end of track",
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             showMenuSheet = false
             onOpenMoreSheet()
@@ -655,6 +714,8 @@ fun MusicNowPlayingOverlay(
           icon = Icons.Outlined.Info,
           title = "Song info",
           subtitle = formatBadge?.fullDetails,
+          accentColor = accentColor,
+          mutedColor = mutedColor,
           onClick = {
             showMenuSheet = false
             showInfoDialog = true
@@ -803,7 +864,7 @@ fun MusicNowPlayingOverlay(
     ModalBottomSheet(
       onDismissRequest = { showLyricsSheet = false },
       sheetState = lyricsSheetState,
-      containerColor = MusicSurface,
+      containerColor = surfaceColor.copy(alpha = 0.96f),
       contentColor = Color.White,
     ) {
       Column(
@@ -886,7 +947,7 @@ fun MusicNowPlayingOverlay(
     ModalBottomSheet(
       onDismissRequest = { showQueueSheet = false },
       sheetState = queueSheetState,
-      containerColor = MusicSurface,
+      containerColor = surfaceColor.copy(alpha = 0.96f),
       contentColor = Color.White,
     ) {
       Column(
@@ -1153,6 +1214,8 @@ private fun Modifier.transportMotion(frame: TransportFrame) = graphicsLayer {
 @Composable
 private fun MusicTransportControls(
   paused: Boolean,
+  accentColor: Color,
+  onAccentColor: Color,
   onPrevious: () -> Unit,
   onNext: () -> Unit,
   onPlayPause: () -> Unit,
@@ -1199,13 +1262,13 @@ private fun MusicTransportControls(
             .clip(RoundedCornerShape(22.dp))
             .clickable(enabled = play.alpha > .6f, onClick = onPlayPause),
           shape = RoundedCornerShape(22.dp),
-          color = MusicTeal,
+          color = accentColor,
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
               imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
               contentDescription = if (paused) "Play" else "Pause",
-              tint = MusicOnTeal,
+              tint = onAccentColor,
               modifier = Modifier.size(36.dp),
             )
           }
@@ -1384,6 +1447,8 @@ private fun MusicMenuItem(
   title: String,
   onClick: () -> Unit,
   subtitle: String? = null,
+  accentColor: Color = MusicTeal,
+  mutedColor: Color = MusicMuted,
 ) {
   Row(
     modifier = Modifier
@@ -1397,7 +1462,7 @@ private fun MusicMenuItem(
     Icon(
       imageVector = icon,
       contentDescription = null,
-      tint = MusicTeal,
+      tint = accentColor,
       modifier = Modifier.size(22.dp),
     )
     Column(modifier = Modifier.weight(1f)) {
@@ -1410,7 +1475,7 @@ private fun MusicMenuItem(
         Text(
           text = subtitle,
           style = MaterialTheme.typography.bodySmall,
-          color = MusicMuted,
+          color = mutedColor,
         )
       }
     }
@@ -1460,21 +1525,74 @@ private fun readAudioFormatBadge(): AudioFormatBadge? = try {
   null
 }
 
-// Derive a readable badge tint from the album art, without changing the player theme.
-private fun artworkBadgeAccent(artwork: Bitmap?): Color = runCatching {
-  if (artwork == null || artwork.width == 0 || artwork.height == 0) return@runCatching MusicTeal
+// Extract a cohesive ambient theme (background gradient, surface, accent) from the album artwork.
+private fun extractMusicTheme(artwork: Bitmap?): MusicDynamicTheme = runCatching {
+  if (artwork == null || artwork.width == 0 || artwork.height == 0) return@runCatching DefaultMusicTheme
+  val grid = 24
   val hsv = FloatArray(3)
   val bins = FloatArray(12)
-  for (y in 0 until 16) for (x in 0 until 16) {
-    val pixel = artwork.getPixel(x * artwork.width / 16, y * artwork.height / 16)
-    android.graphics.Color.colorToHSV(pixel, hsv)
-    if (hsv[1] > 0.18f && hsv[2] > 0.18f) {
-      bins[(hsv[0] / 30f).toInt().coerceIn(0, 11)] += hsv[1] * hsv[2]
+
+  var lowerR = 0L; var lowerG = 0L; var lowerB = 0L; var lowerCount = 0
+  var allR = 0L; var allG = 0L; var allB = 0L; var allCount = 0
+
+  for (gy in 0 until grid) {
+    val py = (gy * artwork.height / grid).coerceIn(0, artwork.height - 1)
+    for (gx in 0 until grid) {
+      val px = (gx * artwork.width / grid).coerceIn(0, artwork.width - 1)
+      val pixel = artwork.getPixel(px, py)
+      val r = android.graphics.Color.red(pixel)
+      val g = android.graphics.Color.green(pixel)
+      val b = android.graphics.Color.blue(pixel)
+      allR += r; allG += g; allB += b; allCount++
+      if (gy >= (grid * 55) / 100) {
+        lowerR += r; lowerG += g; lowerB += b; lowerCount++
+      }
+      android.graphics.Color.colorToHSV(pixel, hsv)
+      if (hsv[1] > 0.16f && hsv[2] > 0.16f) {
+        bins[(hsv[0] / 30f).toInt().coerceIn(0, 11)] += hsv[1] * hsv[2]
+      }
     }
   }
-  val index = bins.indices.maxByOrNull { bins[it] } ?: 0
-  if (bins[index] < 4f) MusicTeal else Color(android.graphics.Color.HSVToColor(floatArrayOf(index * 30f + 15f, 0.65f, 1f)))
-}.getOrDefault(MusicTeal)
+
+  val midHsv = FloatArray(3)
+  val lr = if (lowerCount > 0) (lowerR / lowerCount).toInt() else 21
+  val lg = if (lowerCount > 0) (lowerG / lowerCount).toInt() else 30
+  val lb = if (lowerCount > 0) (lowerB / lowerCount).toInt() else 29
+  android.graphics.Color.RGBToHSV(lr, lg, lb, midHsv)
+  midHsv[1] = midHsv[1].coerceIn(0.08f, 0.42f)
+  midHsv[2] = midHsv[2].coerceIn(0.24f, 0.42f)
+  val bgTop = Color(android.graphics.Color.HSVToColor(midHsv))
+
+  val botHsv = FloatArray(3)
+  val ar = if (allCount > 0) (allR / allCount).toInt() else 15
+  val ag = if (allCount > 0) (allG / allCount).toInt() else 21
+  val ab = if (allCount > 0) (allB / allCount).toInt() else 20
+  android.graphics.Color.RGBToHSV(ar, ag, ab, botHsv)
+  botHsv[1] = botHsv[1].coerceIn(0.10f, 0.48f)
+  botHsv[2] = botHsv[2].coerceIn(0.12f, 0.22f)
+  val bgBottom = Color(android.graphics.Color.HSVToColor(botHsv))
+
+  val topBin = bins.indices.maxByOrNull { bins[it] } ?: 0
+  val accent = if (bins[topBin] < 6f) {
+    Color(android.graphics.Color.HSVToColor(floatArrayOf(midHsv[0], 0.35f, 0.92f)))
+  } else {
+    Color(android.graphics.Color.HSVToColor(floatArrayOf(topBin * 30f + 15f, 0.62f, 0.96f)))
+  }
+  val onAccent = if (accent.luminance() > 0.45f) Color(0xFF0E1312) else Color.White
+  val surface = lerp(bgBottom, Color.White, 0.08f).copy(alpha = 0.80f)
+  val border = lerp(accent, Color.White, 0.38f).copy(alpha = 0.24f)
+  val muted = lerp(Color.White, accent, 0.16f).copy(alpha = 0.76f)
+
+  MusicDynamicTheme(
+    bgTop = bgTop,
+    bgBottom = bgBottom,
+    surface = surface,
+    border = border,
+    accent = accent,
+    onAccent = onAccent,
+    muted = muted,
+  )
+}.getOrDefault(DefaultMusicTheme)
 
 private data class AudioOutputInfo(val name: String, val external: Boolean, val id: Int = 0)
 

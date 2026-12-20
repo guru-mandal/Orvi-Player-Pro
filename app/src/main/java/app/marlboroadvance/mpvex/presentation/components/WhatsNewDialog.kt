@@ -31,6 +31,7 @@ fun WhatsNewDialog(
 ) {
   val versionName = BuildConfig.VERSION_NAME.substringBefore('-')
   val items = listOf(
+    "Music Now Playing: seamless full-bleed album art blend & dynamic auto-changing album theme",
     "Music Library tabs: browse by Songs, Artists & Albums + quick track Share",
     "Gapless Audio Playback mode (Off / Auto / Always on) in Audio settings",
     "Upgraded Playing Queue: move tracks up/down, remove items & clear upcoming",
