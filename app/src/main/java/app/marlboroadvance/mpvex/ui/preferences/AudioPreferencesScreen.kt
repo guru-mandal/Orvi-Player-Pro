@@ -197,6 +197,20 @@ object AudioPreferencesScreen : Screen {
               )
             },
           )
+
+          PreferenceDivider()
+          val trackFadeIn by preferences.trackFadeIn.collectAsState()
+          SwitchPreference(
+            value = trackFadeIn,
+            onValueChange = { preferences.trackFadeIn.set(it) },
+            title = { Text(text = "Smooth Volume Fade-In") },
+            summary = {
+              Text(
+                text = "Start low and gently ramp to current volume on play, next & previous",
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+          )
           
           PreferenceDivider()
           val volumeBoostCap by preferences.volumeBoostCap.collectAsState()

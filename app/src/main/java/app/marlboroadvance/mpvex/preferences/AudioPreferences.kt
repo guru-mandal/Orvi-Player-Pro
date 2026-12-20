@@ -32,6 +32,9 @@ class AudioPreferences(
   // Gapless playback between consecutive audio tracks
   val gaplessAudio = preferenceStore.getEnum("audio_gapless_mode", GaplessAudioMode.Auto)
 
+  // Smooth volume fade-in when starting or skipping to a new track
+  val trackFadeIn = preferenceStore.getBoolean("audio_track_fade_in", true)
+
   fun getEqBandGains(): List<Float> {
     val parsed = eqBands.get().split(",").mapNotNull { it.trim().toFloatOrNull() }
     return List(EQ_FREQUENCIES.size) { index ->

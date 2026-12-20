@@ -227,6 +227,8 @@ class PlayerViewModel(
   // Timer
   private var timerJob: Job? = null
   private var sleepTimerOriginalVolume: Double? = null
+  private var trackFadeInJob: Job? = null
+  private var trackFadeInTargetVolume: Double? = null
   private val _remainingTime = MutableStateFlow(0)
   val remainingTime: StateFlow<Int> = _remainingTime.asStateFlow()
   val stopAtEndOfVideo = MutableStateFlow(false)
@@ -354,6 +356,7 @@ class PlayerViewModel(
   // ==================== Timer ====================
 
   fun startTimer(seconds: Int) {
+    cancelTrackFadeIn(restoreVolume = true)
     timerJob?.cancel()
     sleepTimerOriginalVolume?.let { prevVol ->
       MPVLib.setPropertyDouble("volume", prevVol)
@@ -964,7 +967,51 @@ class PlayerViewModel(
   }
 
   fun changeMPVVolumeTo(volume: Int) {
+    cancelTrackFadeIn(restoreVolume = false)
     MPVLib.setPropertyInt("volume", volume)
+  }
+
+  /**
+   * Smoothly ramps MPV volume from a gentle low level up to the current target volume
+   * whenever a track starts or switches (Play / Next / Previous).
+   */
+  fun triggerTrackFadeIn(durationMs: Long = 1400L, minFraction: Double = 0.10) {
+    if (!audioPreferences.trackFadeIn.get()) return
+    if (sleepTimerOriginalVolume != null) return
+    val target = trackFadeInTargetVolume ?: (MPVLib.getPropertyDouble("volume") ?: 100.0)
+    if (target <= 0.0) return
+
+    trackFadeInJob?.cancel()
+    trackFadeInTargetVolume = target
+    val steps = 28
+    val stepDelayMs = (durationMs / steps).coerceAtLeast(16L)
+
+    trackFadeInJob = viewModelScope.launch {
+      try {
+        for (step in 0..steps) {
+          val vol = computeFadeInVolume(target, step, steps, minFraction)
+          MPVLib.setPropertyDouble("volume", vol)
+          if (step < steps) delay(stepDelayMs)
+        }
+        MPVLib.setPropertyDouble("volume", target)
+      } finally {
+        // Restore target unless canceled explicitly by manual volume override.
+        if (trackFadeInTargetVolume != null) {
+          runCatching { MPVLib.setPropertyDouble("volume", target) }
+          trackFadeInTargetVolume = null
+        }
+      }
+    }
+  }
+
+  private fun cancelTrackFadeIn(restoreVolume: Boolean) {
+    val savedTarget = trackFadeInTargetVolume
+    trackFadeInTargetVolume = null
+    trackFadeInJob?.cancel()
+    trackFadeInJob = null
+    if (restoreVolume && savedTarget != null) {
+      runCatching { MPVLib.setPropertyDouble("volume", savedTarget) }
+    }
   }
 
   fun displayVolumeSlider() {
@@ -1844,6 +1891,20 @@ fun Float.normalize(
   outMin: Float,
   outMax: Float,
 ): Float = (this - inMin) * (outMax - outMin) / (inMax - inMin) + outMin
+
+/** Ease-out quadratic ramp from minFraction * target up to target. */
+internal fun computeFadeInVolume(
+  targetVolume: Double,
+  step: Int,
+  totalSteps: Int,
+  minFraction: Double = 0.10,
+): Double {
+  if (targetVolume <= 0.0 || totalSteps <= 0) return targetVolume.coerceAtLeast(0.0)
+  val t = (step.toDouble() / totalSteps.toDouble()).coerceIn(0.0, 1.0)
+  val eased = 1.0 - (1.0 - t) * (1.0 - t)
+  val factor = minFraction + (1.0 - minFraction) * eased
+  return (targetVolume * factor).coerceIn(0.0, targetVolume)
+}
 
 fun <T> Flow<T>.collectAsState(
   scope: CoroutineScope,
