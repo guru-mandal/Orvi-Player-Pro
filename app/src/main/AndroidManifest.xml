@@ -272,6 +272,12 @@
                 <data android:pathPattern=".*\\..*\\..*\\.wav" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.browser.networkstreaming.WebStreamActivity"
+            android:exported="false"
+            android:configChanges="keyboardHidden|orientation|screenSize"
+            android:hardwareAccelerated="true"
+            android:theme="@style/Theme.mpvex" />
         <activity android:name=".presentation.crash.CrashActivity" />
 
         <activity

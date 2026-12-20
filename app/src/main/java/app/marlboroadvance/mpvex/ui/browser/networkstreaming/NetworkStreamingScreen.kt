@@ -66,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -114,6 +116,7 @@ object NetworkStreamingScreen : Screen {
     var showXtreamDialog by remember { mutableStateOf(false) }
     var showStreamSettingsDialog by remember { mutableStateOf(false) }
     var isIptvBusy by remember { mutableStateOf(false) }
+    var isStreamChecking by remember { mutableStateOf(false) }
     var refreshingIptvId by remember { mutableStateOf<Int?>(null) }
     var editingConnection by remember { mutableStateOf<NetworkConnection?>(null) }
     val navigationBarHeight = app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight.current
@@ -218,8 +221,29 @@ object NetworkStreamingScreen : Screen {
           // Section 1: Stream Link
           item {
             StreamLinkSection(
+              isChecking = isStreamChecking,
               onPlayLink = { url ->
-                MediaUtils.playFile(url, context, "network_stream")
+                if (!isStreamChecking) {
+                  isStreamChecking = true
+                  coroutineScope.launch {
+                    try {
+                      if (StreamLinkRouter.shouldUseWebPlayer(url)) {
+                        WebStreamActivity.open(context, url)
+                      } else {
+                        MediaUtils.playFile(url, context, "network_stream")
+                      }
+                    } finally {
+                      isStreamChecking = false
+                    }
+                  }
+                }
+              },
+              onOpenWebLink = { url ->
+                if (StreamLinkRouter.isHttpUrl(url)) {
+                  WebStreamActivity.open(context, url)
+                } else {
+                  Toast.makeText(context, R.string.web_stream_invalid_url, Toast.LENGTH_SHORT).show()
+                }
               },
             )
           }
@@ -790,7 +814,9 @@ private fun StreamSettingsDialog(
 
 @Composable
 private fun StreamLinkSection(
+  isChecking: Boolean,
   onPlayLink: (String) -> Unit,
+  onOpenWebLink: (String) -> Unit,
 ) {
   val context = LocalContext.current
   var linkUrl by rememberSaveable { mutableStateOf("") }
@@ -871,11 +897,10 @@ private fun StreamLinkSection(
           FilledTonalButton(
             onClick = {
               if (linkUrl.isNotBlank()) {
-                onPlayLink(linkUrl)
-                linkUrl = ""
+                onPlayLink(linkUrl.trim())
               }
             },
-            enabled = linkUrl.isNotBlank(),
+            enabled = linkUrl.isNotBlank() && !isChecking,
             colors = ButtonDefaults.filledTonalButtonColors(
               containerColor = MaterialTheme.colorScheme.primaryContainer,
               contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -887,11 +912,24 @@ private fun StreamLinkSection(
               modifier = Modifier.padding(end = 8.dp),
             )
             Text(
-              text = "Play",
+              text = if (isChecking) stringResource(R.string.web_stream_checking) else "Play",
               fontWeight = FontWeight.Bold,
             )
           }
         }
+        OutlinedButton(
+          onClick = { onOpenWebLink(linkUrl.trim()) },
+          enabled = StreamLinkRouter.isHttpUrl(linkUrl.trim()) && !isChecking,
+          modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) {
+          Text(stringResource(R.string.web_stream_player))
+        }
+        Text(
+          text = stringResource(R.string.web_stream_hint),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = 8.dp),
+        )
       }
     }
   }
