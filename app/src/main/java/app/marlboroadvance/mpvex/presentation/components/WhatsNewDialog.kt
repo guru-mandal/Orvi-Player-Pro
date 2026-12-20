@@ -31,13 +31,12 @@ fun WhatsNewDialog(
 ) {
   val versionName = BuildConfig.VERSION_NAME.substringBefore('-')
   val items = listOf(
-    "Music Now Playing: seamless full-bleed album art blend & dynamic auto-changing album theme",
-    "Music Library tabs: browse by Songs, Artists & Albums + quick track Share",
-    "Gapless Audio Playback mode (Off / Auto / Always on) in Audio settings",
-    "Upgraded Playing Queue: move tracks up/down, remove items & clear upcoming",
-    "Subtitle Quick Sync (-500ms / -100ms / 0 / +100ms / +500ms) & online subtitle search (OpenSubtitles & SubDL)",
-    "Hindi language support (values-hi) & localized player button labels",
-    "In-app What's New dialog & automated unit tests for core utilities",
+    "Smooth Volume Fade-In on Play, Next & Previous (toggle in Audio Settings)",
+    "IPTV / Live TV in Network tab: M3U URL, local import & Xtream Codes login",
+    "IPTV channel logos, category filter chips, favorites, auto-reconnect & custom User-Agent/Referer",
+    "Music Library: real album cover thumbnails, Add to Playlist & Save Queue as Playlist",
+    "Unified 24 video + 14 audio formats across SMB, FTP & WebDAV + .pls/.xspf/.cue playlists",
+    "Extended subtitle auto-load (.idx, .sup, .smi, .ttml) & expanded Hindi localization",
   )
 
   AlertDialog(

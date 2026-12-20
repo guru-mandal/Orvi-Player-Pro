@@ -23,8 +23,8 @@ android {
     applicationId = "app.orvi.player.pro"
     minSdk = 26
     targetSdk = 36
-    versionCode = 300
-    versionName = "3.0.0"
+    versionCode = 310
+    versionName = "3.1.0"
 
     vectorDrawables {
       useSupportLibrary = true
