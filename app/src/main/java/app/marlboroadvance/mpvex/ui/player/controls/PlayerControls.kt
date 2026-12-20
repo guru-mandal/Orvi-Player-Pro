@@ -118,6 +118,7 @@ import app.marlboroadvance.mpvex.preferences.preference.plusAssign
 import app.marlboroadvance.mpvex.preferences.preference.minusAssign
 import app.marlboroadvance.mpvex.ui.player.Decoder.Companion.getDecoderFromValue
 import app.marlboroadvance.mpvex.ui.player.Panels
+import app.marlboroadvance.mpvex.ui.player.PlaybackPolicy
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
 import app.marlboroadvance.mpvex.ui.player.PlayerUpdates
 import app.marlboroadvance.mpvex.ui.player.PlayerViewModel
@@ -310,13 +311,8 @@ fun PlayerControls(
             ?: "Audio Track"
         }
       }
-      val isAudioMode by remember(hostActivity, currentMediaPath, resolvedMusicTitle) {
-        derivedStateOf {
-          val isAudioLaunch = hostActivity?.intent?.getStringExtra("launch_source") == "audio_library"
-          val extSource = (currentMediaPath ?: resolvedMusicTitle).substringBefore('?').substringAfterLast('.', "").lowercase()
-          isAudioLaunch || app.marlboroadvance.mpvex.utils.storage.FileTypeUtils.isAudioExtension(extSource)
-        }
-      }
+      val isAudioMode = hostActivity?.isMusicPlayback == true ||
+        PlaybackPolicy.isMusic(null, null, currentMediaPath, resolvedMusicTitle)
 
       if (isAudioMode) {
         MusicNowPlayingOverlay(
@@ -1340,8 +1336,13 @@ fun PlayerControls(
         val dur = duration
         val pos = position
         val remainingSeconds = if (dur != null && pos != null && dur > 20) dur - pos else null
+        // Network/live sources may expose rolling or estimated durations; never
+        // use them for the local-video end-of-file countdown.
+        val isNetworkSource = PlaybackPolicy.isNetworkSource(hostActivity?.musicSourceUri) ||
+          PlaybackPolicy.isNetworkSource(currentMediaPath)
         val showUpNext =
-          autoplayNextVideo &&
+          !isNetworkSource &&
+            autoplayNextVideo &&
             !areControlsLocked &&
             viewModel.hasNext() &&
             !viewModel.shouldRepeatCurrentFile() &&

@@ -172,6 +172,15 @@ class PlayerActivity :
   internal var musicSourceUri by mutableStateOf<String?>(null)
     private set
 
+  // Music should continue in the background independently of the video setting.
+  internal val isMusicPlayback: Boolean
+    get() = PlaybackPolicy.isMusic(
+      intent.getStringExtra("launch_source"),
+      intent.type,
+      musicSourceUri,
+      fileName,
+    )
+
   /**
    * Unique identifier for the current media, used for saving/loading playback state.
    * For network streams, this includes a hash of the URI to ensure uniqueness.
@@ -483,7 +492,7 @@ class PlayerActivity :
     }
 
     // Check if auto PIP is enabled - enter PIP mode instead of finishing
-    if (playerPreferences.autoPiPOnNavigation.get() && isReady) {
+    if (!isMusicPlayback && playerPreferences.autoPiPOnNavigation.get() && isReady) {
       pipHelper.enterPipMode()
       return
     }
@@ -512,7 +521,7 @@ class PlayerActivity :
    * Initializes the Picture-in-Picture helper.
    */
   private fun setupPipHelper() {
-    pipHelper = MPVPipHelper(activity = this, mpvView = player)
+    pipHelper = MPVPipHelper(activity = this, mpvView = player, allowAutoEnter = { !isMusicPlayback })
   }
 
   private fun setupAudio() {
@@ -569,7 +578,7 @@ class PlayerActivity :
   override fun onUserLeaveHint() {
     super.onUserLeaveHint()
     // Enter PIP mode when user presses home button if auto PIP is enabled
-    if (playerPreferences.autoPiPOnNavigation.get() && isReady && !isFinishing) {
+    if (!isMusicPlayback && playerPreferences.autoPiPOnNavigation.get() && isReady && !isFinishing) {
       pipHelper.enterPipMode()
     }
   }
@@ -679,8 +688,12 @@ class PlayerActivity :
   override fun onPause() {
     runCatching {
       val isInPip = isInPictureInPictureMode
-      val shouldPause = (!audioPreferences.automaticBackgroundPlayback.get() && !isManualBackgroundPlayback) || 
-                        (isUserFinishing && !isManualBackgroundPlayback)
+      val shouldPause = PlaybackPolicy.shouldPauseOnBackground(
+        isMusic = isMusicPlayback,
+        automaticBackground = audioPreferences.automaticBackgroundPlayback.get(),
+        manualBackground = isManualBackgroundPlayback,
+        userFinishing = isUserFinishing,
+      )
 
       // Save playback state before stopping MPV or finishing
       // When finishing, do it synchronously so database is updated before MainActivity resumes
@@ -757,16 +770,19 @@ class PlayerActivity :
         saveVideoPlaybackState(fileName)
       }
 
-      if (noisyReceiverRegistered) {
+      val shouldAllowBackgroundPlayback = !PlaybackPolicy.shouldPauseOnBackground(
+        isMusic = isMusicPlayback,
+        automaticBackground = audioPreferences.automaticBackgroundPlayback.get(),
+        manualBackground = isManualBackgroundPlayback,
+        userFinishing = isUserFinishing || isFinishing,
+      )
+
+      // Keep headphone-disconnect handling active while playing in the background.
+      if (!shouldAllowBackgroundPlayback && noisyReceiverRegistered) {
         unregisterReceiver(noisyReceiver)
         noisyReceiverRegistered = false
       }
 
-      // Handle background playback based on preferences
-      val shouldAllowBackgroundPlayback = isManualBackgroundPlayback || 
-                                          audioPreferences.automaticBackgroundPlayback.get()
-      
-      // Pause playback if background playback is not enabled and user is finishing
       if (!shouldAllowBackgroundPlayback && (isUserFinishing || isFinishing)) {
         viewModel.pause()
       }
@@ -1700,8 +1716,10 @@ class PlayerActivity :
   internal fun event(eventId: Int) {
     when (eventId) {
       MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
-        handleFileLoaded()
+        // The notification service checks readiness before starting.
         isReady = true
+        handleFileLoaded()
+        pipHelper.updatePictureInPictureParams()
         viewModel.triggerTrackFadeIn()
       }
 
