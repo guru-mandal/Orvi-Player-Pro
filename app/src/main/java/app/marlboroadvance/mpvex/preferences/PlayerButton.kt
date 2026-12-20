@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Headset
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import app.marlboroadvance.mpvex.R
 
 /**
  * Represents a customizable button in the player controls.
@@ -70,9 +72,6 @@ val allPlayerButtons =
       it != PlayerButton.BACK_ARROW &&
       it != PlayerButton.VIDEO_TITLE
   }
-
-import androidx.compose.ui.res.stringResource
-import app.marlboroadvance.mpvex.R
 
 /**
  * Gets the human-readable localized label for a player button.
