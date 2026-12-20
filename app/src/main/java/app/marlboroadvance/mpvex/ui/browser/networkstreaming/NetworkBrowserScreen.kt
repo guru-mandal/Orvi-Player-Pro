@@ -202,7 +202,13 @@ private fun NetworkBrowserContent(
 
     else -> {
       val folders = files.filter { it.isDirectory }
-      val videos = files.filter { !it.isDirectory && it.mimeType?.startsWith("video/") == true }
+      val videos = files.filter {
+        !it.isDirectory && (
+          it.mimeType?.startsWith("video/") == true ||
+            it.mimeType?.startsWith("audio/") == true ||
+            it.mimeType == "application/vnd.rn-realmedia"
+        )
+      }
       val networkListState = LazyListState()
 
       // Check if at top of list to hide scrollbar during pull-to-refresh

@@ -80,8 +80,7 @@ fun ContinueWatchingHeroCard(
         if (!File(cleanPath).exists()) return@withContext null
       }
       val ext = entity.fileName.substringAfterLast('.', "").lowercase()
-      val audioExts = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma", "alac", "mka")
-      if (ext in audioExts) return@withContext null
+      if (app.marlboroadvance.mpvex.utils.storage.FileTypeUtils.isAudioExtension(ext)) return@withContext null
 
       val state = playbackStateRepository.getVideoDataByTitle(
         MediaIdentifier.forLocalPath(entity.filePath),

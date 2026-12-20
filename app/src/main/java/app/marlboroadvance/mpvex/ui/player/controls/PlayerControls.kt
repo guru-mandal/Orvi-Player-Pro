@@ -314,8 +314,7 @@ fun PlayerControls(
         derivedStateOf {
           val isAudioLaunch = hostActivity?.intent?.getStringExtra("launch_source") == "audio_library"
           val extSource = (currentMediaPath ?: resolvedMusicTitle).substringBefore('?').substringAfterLast('.', "").lowercase()
-          val audioExts = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma", "alac", "ape", "dsf", "dff", "aiff", "mka")
-          isAudioLaunch || extSource in audioExts
+          isAudioLaunch || app.marlboroadvance.mpvex.utils.storage.FileTypeUtils.isAudioExtension(extSource)
         }
       }
 

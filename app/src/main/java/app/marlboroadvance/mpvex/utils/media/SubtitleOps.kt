@@ -222,7 +222,7 @@ object SubtitleOps : KoinComponent {
     val baseUrl = videoFilePath.substring(0, lastSlashIndex + 1)
 
     // Common subtitle extensions to try
-    val subtitleExtensions = listOf("srt", "ass", "ssa", "vtt", "sub")
+    val subtitleExtensions = app.marlboroadvance.mpvex.utils.storage.FileTypeUtils.SUBTITLE_EXTENSIONS
 
     // Keep mpv calls off the main thread for network URLs to avoid ANRs.
     // Try each subtitle extension
