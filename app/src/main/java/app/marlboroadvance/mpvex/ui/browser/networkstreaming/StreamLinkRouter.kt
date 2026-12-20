@@ -31,7 +31,11 @@ internal object StreamLinkRouter {
       it == "text/html" || it == "application/xhtml+xml"
     } == true
 
-  suspend fun shouldUseWebPlayer(url: String): Boolean = withContext(Dispatchers.IO) {
+  suspend fun shouldUseWebPlayer(
+    url: String,
+    userAgent: String? = null,
+    referer: String? = null,
+  ): Boolean = withContext(Dispatchers.IO) {
     val uri = parseHttpUrl(url) ?: return@withContext false
     // Preserve native handling for recognized direct media and playlist URLs.
     if (isDirectMediaUrl(url)) return@withContext false
@@ -39,17 +43,22 @@ internal object StreamLinkRouter {
     if (extension == "html" || extension == "htm" || extension == "xhtml") return@withContext true
 
     // Only inspect response headers; do not download a stream body or scrape a page.
-    val head = probe(uri, "HEAD")
+    val head = probe(uri, "HEAD", userAgent, referer)
     if (isHtmlContentType(head?.second)) return@withContext true
-    // Some origins reject HEAD or return no type. A GET header probe handles those.
+    // Some origins reject HEAD or return no type. A minimal 1-byte Range GET probe handles those.
     if (head == null || head.first !in 200..299 || head.second.isNullOrBlank()) {
-      val get = probe(uri, "GET")
+      val get = probe(uri, "GET", userAgent, referer)
       return@withContext get != null && get.first in 200..299 && isHtmlContentType(get.second)
     }
     false
   }
 
-  private fun probe(uri: URI, method: String): Pair<Int, String?>? {
+  private fun probe(
+    uri: URI,
+    method: String,
+    userAgent: String?,
+    referer: String?,
+  ): Pair<Int, String?>? {
     val connection = runCatching { uri.toURL().openConnection() as HttpURLConnection }.getOrNull() ?: return null
     return try {
       connection.requestMethod = method
@@ -57,6 +66,15 @@ internal object StreamLinkRouter {
       connection.readTimeout = 3500
       connection.instanceFollowRedirects = true
       connection.useCaches = false
+      userAgent?.trim()?.takeIf { it.isNotEmpty() }?.let {
+        connection.setRequestProperty("User-Agent", it)
+      }
+      referer?.trim()?.takeIf { isHttpUrl(it) }?.let {
+        connection.setRequestProperty("Referer", it)
+      }
+      if (method == "GET") {
+        connection.setRequestProperty("Range", "bytes=0-0")
+      }
       val status = connection.responseCode
       status to connection.contentType
     } catch (_: Exception) {

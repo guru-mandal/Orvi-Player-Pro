@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
@@ -31,6 +32,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SignalWifiConnectedNoInternet4
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.rounded.SignalWifiStatusbarConnectedNoInternet4
 import androidx.compose.material3.AlertDialog
@@ -54,7 +57,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -220,14 +227,31 @@ object NetworkStreamingScreen : Screen {
       ) {
           // Section 1: Stream Link
           item {
+            var webBookmarks by remember { mutableStateOf(WebStreamHistoryStore.getAll(context)) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+              val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                  webBookmarks = WebStreamHistoryStore.getAll(context)
+                }
+              }
+              lifecycleOwner.lifecycle.addObserver(observer)
+              onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
             StreamLinkSection(
               isChecking = isStreamChecking,
+              savedWebStreams = webBookmarks,
               onPlayLink = { url ->
                 if (!isStreamChecking) {
                   isStreamChecking = true
                   coroutineScope.launch {
                     try {
-                      if (StreamLinkRouter.shouldUseWebPlayer(url)) {
+                      val useWeb = StreamLinkRouter.shouldUseWebPlayer(
+                        url = url,
+                        userAgent = advancedPreferences.streamUserAgent.get(),
+                        referer = advancedPreferences.streamReferer.get(),
+                      )
+                      if (useWeb) {
                         WebStreamActivity.open(context, url)
                       } else {
                         MediaUtils.playFile(url, context, "network_stream")
@@ -244,6 +268,14 @@ object NetworkStreamingScreen : Screen {
                 } else {
                   Toast.makeText(context, R.string.web_stream_invalid_url, Toast.LENGTH_SHORT).show()
                 }
+              },
+              onToggleFavoriteWebLink = { entry ->
+                WebStreamHistoryStore.toggleFavorite(context, entry.url, entry.title)
+                webBookmarks = WebStreamHistoryStore.getAll(context)
+              },
+              onRemoveWebLink = { entry ->
+                WebStreamHistoryStore.remove(context, entry.url)
+                webBookmarks = WebStreamHistoryStore.getAll(context)
               },
             )
           }
@@ -815,8 +847,11 @@ private fun StreamSettingsDialog(
 @Composable
 private fun StreamLinkSection(
   isChecking: Boolean,
+  savedWebStreams: List<WebStreamBookmark>,
   onPlayLink: (String) -> Unit,
   onOpenWebLink: (String) -> Unit,
+  onToggleFavoriteWebLink: (WebStreamBookmark) -> Unit,
+  onRemoveWebLink: (WebStreamBookmark) -> Unit,
 ) {
   val context = LocalContext.current
   var linkUrl by rememberSaveable { mutableStateOf("") }
@@ -930,6 +965,77 @@ private fun StreamLinkSection(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(top = 8.dp),
         )
+        if (savedWebStreams.isNotEmpty()) {
+          Spacer(modifier = Modifier.height(12.dp))
+          Text(
+            text = stringResource(R.string.web_stream_saved_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 6.dp),
+          )
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            savedWebStreams.take(6).forEach { entry ->
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable { onOpenWebLink(entry.url) },
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  IconButton(
+                    onClick = { onToggleFavoriteWebLink(entry) },
+                    modifier = Modifier.size(32.dp),
+                  ) {
+                    Icon(
+                      imageVector = if (entry.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                      contentDescription = null,
+                      tint = if (entry.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                  Column(
+                    modifier = Modifier
+                      .weight(1f)
+                      .padding(horizontal = 6.dp),
+                  ) {
+                    Text(
+                      text = WebStreamHistoryStore.displayLabel(entry.url, entry.title),
+                      style = MaterialTheme.typography.bodyMedium,
+                      fontWeight = FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                      text = WebStreamBlocker.extractHost(entry.url) ?: entry.url,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                  IconButton(
+                    onClick = { onRemoveWebLink(entry) },
+                    modifier = Modifier.size(32.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.Close,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

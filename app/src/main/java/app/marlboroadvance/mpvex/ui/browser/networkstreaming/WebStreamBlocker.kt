@@ -3,12 +3,59 @@ package app.marlboroadvance.mpvex.ui.browser.networkstreaming
 import app.marlboroadvance.mpvex.utils.storage.FileTypeUtils
 import java.net.URI
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Screen orientation lock options for the embedded web stream player. */
+internal enum class WebOrientationMode {
+  AUTO,
+  LANDSCAPE,
+  PORTRAIT,
+}
+
+/**
+ * Thread-safe counter of blocked requests grouped by host for the Web Shield dialog.
+ */
+internal class BlockedHostTracker(private val maxTrackedHosts: Int = 50) {
+  private val total = AtomicInteger(0)
+  private val perHost = ConcurrentHashMap<String, AtomicInteger>()
+
+  fun record(urlOrHost: String?): Int {
+    val count = total.incrementAndGet()
+    val host = WebStreamBlocker.extractHost(urlOrHost)
+      ?: urlOrHost?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() && !it.contains(' ') }
+      ?: return count
+    val cleanHost = host.take(120)
+    val existing = perHost[cleanHost]
+    if (existing != null) {
+      existing.incrementAndGet()
+    } else if (perHost.size < maxTrackedHosts) {
+      perHost.putIfAbsent(cleanHost, AtomicInteger(1))?.incrementAndGet()
+    }
+    return count
+  }
+
+  fun totalCount(): Int = total.get()
+
+  fun topHosts(limit: Int = 20): List<Pair<String, Int>> =
+    perHost.entries
+      .map { it.key to it.value.get() }
+      .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+      .take(limit)
+
+  fun clear() {
+    total.set(0)
+    perHost.clear()
+  }
+}
 
 /**
  * Pure-Kotlin ad, tracker, pop-up, Telegram-redirect, and cross-site navigation blocker
  * for the embedded [WebStreamActivity] live stream player.
  */
 internal object WebStreamBlocker {
+  const val DESKTOP_USER_AGENT: String =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
   private val streamChunkExtensions = setOf(
     "m3u", "m3u8", "mpd", "ts", "m4s", "m2ts", "mts", "fmp4", "vtt", "srt", "ass", "ssa",
     "mp4", "webm", "mkv", "mov", "flv", "aac", "mp3", "m4a", "opus", "ogg", "wav", "flac",
@@ -199,21 +246,49 @@ internal object WebStreamBlocker {
     return adPathRegex.containsMatchIn(trimmed)
   }
 
+  internal fun extractHost(url: String?): String? = parseHost(url)
+
+  fun resolveUserAgent(
+    customUserAgent: String?,
+    desktopMode: Boolean,
+    defaultUserAgent: String,
+  ): String {
+    if (desktopMode) return DESKTOP_USER_AGENT
+    val custom = customUserAgent?.trim().orEmpty()
+    return custom.ifEmpty { defaultUserAgent }
+  }
+
+  fun buildExtraHeaders(referer: String?): Map<String, String> {
+    val clean = referer?.trim().orEmpty()
+    return if (clean.isNotEmpty() && StreamLinkRouter.isHttpUrl(clean)) {
+      mapOf("Referer" to clean)
+    } else {
+      emptyMap()
+    }
+  }
+
   /**
    * Decides whether a top-level main-frame navigation should be blocked.
-   * Only HTTP(S) pages on the original site (not blocked ad/Telegram/shortener domains) are allowed.
+   * Non-HTTP(S) schemes are always blocked. When [shieldEnabled] is true, known
+   * ad/Telegram/shortener URLs are blocked; when [sameSiteLock] is true, off-site redirects are blocked.
    */
-  fun shouldBlockMainFrameNavigation(initialUrl: String, targetUrl: String): Boolean {
+  fun shouldBlockMainFrameNavigation(
+    initialUrl: String,
+    targetUrl: String,
+    shieldEnabled: Boolean = true,
+    sameSiteLock: Boolean = true,
+  ): Boolean {
     if (!StreamLinkRouter.isHttpUrl(targetUrl)) return true
-    if (isBlockedUrl(targetUrl)) return true
-    return !isSameSite(initialUrl, targetUrl)
+    if (shieldEnabled && isBlockedUrl(targetUrl)) return true
+    if (sameSiteLock && !isSameSite(initialUrl, targetUrl)) return true
+    return false
   }
 
   /**
    * Decides whether a subresource or iframe request should be blocked as an ad, tracker, or Telegram widget.
    */
-  fun shouldBlockSubresource(url: String?): Boolean {
-    if (url.isNullOrBlank()) return false
+  fun shouldBlockSubresource(url: String?, shieldEnabled: Boolean = true): Boolean {
+    if (!shieldEnabled || url.isNullOrBlank()) return false
     val trimmed = url.trim()
     // Allow data:/blob: used by inline HLS/DASH players (MSE/MediaSource).
     val lower = trimmed.lowercase(Locale.ROOT)
@@ -238,7 +313,7 @@ internal object WebStreamBlocker {
           style.id = '__orvi_shield_style';
           style.textContent =
             'a[href*="t.me/"],a[href*="telegram.me/"],a[href*="telegram.dog/"],' +
-            'a[href^="tg://"],a[href*="chat.whatsapp.com"],a[href*="discord.gg/"],' +
+            'a[href^="tg://"],a[href*="wa.me/"],a[href*="chat.whatsapp.com"],a[href*="discord.gg/"],' +
             '[class*="telegram-popup"],[id*="telegram-popup"],' +
             '[class*="join-telegram"],[id*="join-telegram"],' +
             '[class*="tg-popup"],[id*="tg-popup"],' +
@@ -248,7 +323,7 @@ internal object WebStreamBlocker {
           (document.head || document.documentElement).appendChild(style);
         }
         var hideFloatingPrompts = function() {
-          var nodes = document.querySelectorAll('a[href*="t.me/"],a[href*="telegram.me/"],a[href^="tg://"],a[href*="chat.whatsapp.com"],a[href*="discord.gg/"]');
+          var nodes = document.querySelectorAll('a[href*="t.me/"],a[href*="telegram.me/"],a[href^="tg://"],a[href*="wa.me/"],a[href*="chat.whatsapp.com"],a[href*="discord.gg/"]');
           for (var i = 0; i < nodes.length; i++) {
             var el = nodes[i];
             for (var d = 0; d < 4 && el && el !== document.body && el !== document.documentElement; d++) {

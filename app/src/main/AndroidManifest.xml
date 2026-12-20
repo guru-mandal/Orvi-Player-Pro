@@ -275,7 +275,9 @@
         <activity
             android:name=".ui.browser.networkstreaming.WebStreamActivity"
             android:exported="false"
-            android:configChanges="keyboardHidden|orientation|screenSize"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
             android:hardwareAccelerated="true"
             android:theme="@style/Theme.mpvex" />
         <activity android:name=".presentation.crash.CrashActivity" />
