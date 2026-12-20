@@ -132,6 +132,12 @@ android {
   androidResources {
     generateLocaleConfig = true
   }
+
+  testOptions {
+    unitTests {
+      isReturnDefaultValues = true
+    }
+  }
 }
 
 androidComponents {
