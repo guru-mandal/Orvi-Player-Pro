@@ -48,6 +48,7 @@ object M3UParser {
       val connection = urlObj.openConnection() as HttpURLConnection
       connection.connectTimeout = TIMEOUT_MS
       connection.readTimeout = TIMEOUT_MS
+      connection.instanceFollowRedirects = true
       connection.requestMethod = "GET"
       connection.setRequestProperty("User-Agent", "mpvEx/1.0")
       

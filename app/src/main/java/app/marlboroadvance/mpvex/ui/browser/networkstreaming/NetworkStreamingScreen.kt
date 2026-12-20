@@ -1,5 +1,9 @@
 package app.marlboroadvance.mpvex.ui.browser.networkstreaming
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -18,10 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalWifiConnectedNoInternet4
 import androidx.compose.material.icons.rounded.SignalWifiStatusbarConnectedNoInternet4
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -31,10 +41,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.LaunchedEffect
@@ -52,12 +66,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.marlboroadvance.mpvex.database.entities.PlaylistEntity
+import app.marlboroadvance.mpvex.database.repository.PlaylistRepository
 import app.marlboroadvance.mpvex.domain.network.NetworkConnection
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
 import app.marlboroadvance.mpvex.ui.browser.cards.NetworkConnectionCard
 import app.marlboroadvance.mpvex.ui.browser.dialogs.AddConnectionSheet
 import app.marlboroadvance.mpvex.ui.browser.dialogs.EditConnectionSheet
+import app.marlboroadvance.mpvex.ui.browser.playlist.PlaylistDetailScreen
 import app.marlboroadvance.mpvex.ui.browser.states.EmptyState
 import app.marlboroadvance.mpvex.ui.preferences.PreferencesScreen
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
@@ -80,7 +97,13 @@ object NetworkStreamingScreen : Screen {
     val connections by viewModel.connections.collectAsState()
     val connectionStatuses by viewModel.connectionStatuses.collectAsState()
     val browserPreferences = koinInject<app.marlboroadvance.mpvex.preferences.BrowserPreferences>()
+    val playlistRepository = koinInject<PlaylistRepository>()
+    val allPlaylists by playlistRepository.observeAllPlaylists().collectAsState(initial = emptyList())
+    val iptvPlaylists = remember(allPlaylists) { allPlaylists.filter { it.isM3uPlaylist } }
     var showAddSheet by remember { mutableStateOf(false) }
+    var showAddIptvDialog by remember { mutableStateOf(false) }
+    var isIptvBusy by remember { mutableStateOf(false) }
+    var refreshingIptvId by remember { mutableStateOf<Int?>(null) }
     var editingConnection by remember { mutableStateOf<NetworkConnection?>(null) }
     val navigationBarHeight = app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight.current
 
@@ -92,6 +115,23 @@ object NetworkStreamingScreen : Screen {
     var previousFirstVisibleItemScrollOffset by remember { mutableIntStateOf(0) }
     
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    val m3uFilePicker = rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+      if (uri != null) {
+        coroutineScope.launch {
+          isIptvBusy = true
+          val result = playlistRepository.createM3UPlaylistFromFile(context, uri)
+          isIptvBusy = false
+          result.onSuccess {
+            Toast.makeText(context, "IPTV playlist imported", Toast.LENGTH_SHORT).show()
+          }.onFailure { err ->
+            Toast.makeText(context, "Failed to import IPTV file: ${err.message}", Toast.LENGTH_LONG).show()
+          }
+        }
+      }
+    }
     
     val isFabVisible by remember {
       derivedStateOf {
@@ -173,7 +213,123 @@ object NetworkStreamingScreen : Screen {
             )
           }
 
-          // Section 2: Local Network header
+          // Section 2: IPTV / Live TV (M3U / M3U8 playlists)
+          item {
+            Spacer(modifier = Modifier.height(24.dp))
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "IPTV / Live TV",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              if (isIptvBusy) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+              }
+            }
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              FilledTonalButton(
+                onClick = { showAddIptvDialog = true },
+                enabled = !isIptvBusy,
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add M3U URL", maxLines = 1)
+              }
+              OutlinedButton(
+                onClick = { m3uFilePicker.launch(arrayOf("*/*")) },
+                enabled = !isIptvBusy,
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Import File", maxLines = 1)
+              }
+            }
+          }
+
+          if (iptvPlaylists.isEmpty()) {
+            item {
+              Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                  containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+              ) {
+                Column(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.LiveTv,
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                  )
+                  Spacer(modifier = Modifier.height(10.dp))
+                  Text(
+                    text = "No IPTV playlists added",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Spacer(modifier = Modifier.height(4.dp))
+                  Text(
+                    text = "Add an M3U/M3U8 URL or import a local playlist file to watch live TV channels.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                  )
+                }
+              }
+            }
+          } else {
+            items(iptvPlaylists, key = { "iptv_${it.id}" }) { playlist ->
+              val channelCount by playlistRepository.observePlaylistItemCount(playlist.id).collectAsState(initial = 0)
+              IptvPlaylistCard(
+                playlist = playlist,
+                channelCount = channelCount,
+                isRefreshing = refreshingIptvId == playlist.id,
+                onClick = { backstack.add(PlaylistDetailScreen(playlist.id)) },
+                onRefresh = {
+                  if (playlist.m3uSourceUrl != null) {
+                    coroutineScope.launch {
+                      refreshingIptvId = playlist.id
+                      val res = playlistRepository.refreshM3UPlaylist(playlist.id)
+                      refreshingIptvId = null
+                      res.onSuccess {
+                        Toast.makeText(context, "${playlist.name} refreshed", Toast.LENGTH_SHORT).show()
+                      }.onFailure { err ->
+                        Toast.makeText(context, "Refresh failed: ${err.message}", Toast.LENGTH_LONG).show()
+                      }
+                    }
+                  }
+                },
+                onDelete = {
+                  coroutineScope.launch {
+                    playlistRepository.deletePlaylist(playlist)
+                    Toast.makeText(context, "Removed ${playlist.name}", Toast.LENGTH_SHORT).show()
+                  }
+                },
+                modifier = Modifier.padding(bottom = 10.dp),
+              )
+            }
+          }
+
+          // Section 3: Local Network header
           item {
             Spacer(modifier = Modifier.height(24.dp))
             Text(
@@ -280,8 +436,163 @@ object NetworkStreamingScreen : Screen {
           },
         )
       }
+
+      if (showAddIptvDialog) {
+        AddIptvPlaylistDialog(
+          onDismiss = { showAddIptvDialog = false },
+          onAdd = { customName, url ->
+            showAddIptvDialog = false
+            coroutineScope.launch {
+              isIptvBusy = true
+              val result = playlistRepository.createM3UPlaylist(url)
+              result.onSuccess { newId ->
+                if (customName.isNotBlank()) {
+                  val entity = playlistRepository.getPlaylistById(newId.toInt())
+                  if (entity != null) {
+                    playlistRepository.updatePlaylist(entity.copy(name = customName.trim()))
+                  }
+                }
+                Toast.makeText(context, "IPTV playlist added", Toast.LENGTH_SHORT).show()
+              }.onFailure { err ->
+                Toast.makeText(context, "Failed to add IPTV URL: ${err.message}", Toast.LENGTH_LONG).show()
+              }
+              isIptvBusy = false
+            }
+          },
+        )
+      }
     }
   }
+}
+
+@Composable
+private fun IptvPlaylistCard(
+  playlist: PlaylistEntity,
+  channelCount: Int,
+  isRefreshing: Boolean,
+  onClick: () -> Unit,
+  onRefresh: () -> Unit,
+  onDelete: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Card(
+    modifier = modifier
+      .fillMaxWidth()
+      .clickable(onClick = onClick),
+    colors = CardDefaults.cardColors(
+      containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.size(44.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Filled.LiveTv,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+          )
+        }
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = playlist.name,
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+        )
+        Text(
+          text = "$channelCount channel${if (channelCount == 1) "" else "s"}" +
+            if (playlist.m3uSourceUrl != null) " • M3U URL" else " • Local M3U",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+        )
+      }
+      if (playlist.m3uSourceUrl != null) {
+        IconButton(onClick = onRefresh, enabled = !isRefreshing) {
+          if (isRefreshing) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+          } else {
+            Icon(Icons.Filled.Refresh, contentDescription = "Refresh IPTV playlist")
+          }
+        }
+      }
+      IconButton(onClick = onDelete) {
+        Icon(Icons.Filled.Delete, contentDescription = "Delete IPTV playlist")
+      }
+    }
+  }
+}
+
+@Composable
+private fun AddIptvPlaylistDialog(
+  onDismiss: () -> Unit,
+  onAdd: (name: String, url: String) -> Unit,
+) {
+  val context = LocalContext.current
+  var name by remember { mutableStateOf("") }
+  var url by remember { mutableStateOf("") }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = { Icon(Icons.Filled.LiveTv, contentDescription = null) },
+    title = { Text("Add IPTV Playlist") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Name (optional)") },
+          placeholder = { Text("Live TV") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = url,
+          onValueChange = { url = it },
+          label = { Text("M3U / M3U8 URL") },
+          placeholder = { Text("https://example.com/playlist.m3u8") },
+          singleLine = true,
+          trailingIcon = {
+            IconButton(
+              onClick = {
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                val clip = cm?.primaryClip
+                if (clip != null && clip.itemCount > 0) {
+                  clip.getItemAt(0).text?.toString()?.takeIf { it.isNotBlank() }?.let { url = it.trim() }
+                }
+              },
+            ) {
+              Icon(Icons.Filled.ContentPaste, contentDescription = "Paste URL")
+            }
+          },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onAdd(name, url.trim()) },
+        enabled = url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) },
+      ) {
+        Text("Add")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text("Cancel")
+      }
+    },
+  )
 }
 
 @Composable
