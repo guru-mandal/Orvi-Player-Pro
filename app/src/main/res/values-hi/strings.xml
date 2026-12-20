@@ -105,4 +105,14 @@
   <string name="queue_clear_upcoming">आगामी हटाएँ</string>
   <string name="subtitle_quick_sync">त्वरित सिंक</string>
   <string name="audio_gapless_playback">गैपलेस ऑडियो प्लेबैक</string>
+  <string name="web_stream_player">वेब प्लेयर</string>
+  <string name="web_stream_checking">जाँच हो रही है…</string>
+  <string name="web_stream_hint">HTML वीडियो पेज Orvi Player Pro में खुलते हैं। सीधे मीडिया लिंक नेटिव प्लेयर में चलते हैं।</string>
+  <string name="web_stream_invalid_url">मान्य HTTP या HTTPS लिंक डालें।</string>
+  <string name="web_stream_close">बंद करें</string>
+  <string name="web_stream_reload">फिर लोड करें</string>
+  <string name="web_stream_loading">वेब प्लेयर लोड हो रहा है…</string>
+  <string name="web_stream_error">वेब प्लेयर लोड नहीं हुआ। लिंक जाँचें या फिर कोशिश करें।</string>
+  <string name="web_stream_unavailable">Android System WebView उपलब्ध नहीं है।</string>
+  <string name="web_stream_blocked">यह लिंक वेब प्लेयर में नहीं खोला जा सकता।</string>
 </resources>

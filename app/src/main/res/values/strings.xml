@@ -555,4 +555,14 @@
   <string name="queue_clear_upcoming">Clear upcoming</string>
   <string name="subtitle_quick_sync">Quick Sync</string>
   <string name="audio_gapless_playback">Gapless Audio Playback</string>
+  <string name="web_stream_player">Web Player</string>
+  <string name="web_stream_checking">Checking…</string>
+  <string name="web_stream_hint">HTML video pages open inside Orvi Player Pro. Direct media links use the native player.</string>
+  <string name="web_stream_invalid_url">Enter a valid HTTP or HTTPS link.</string>
+  <string name="web_stream_close">Close</string>
+  <string name="web_stream_reload">Reload</string>
+  <string name="web_stream_loading">Loading web player…</string>
+  <string name="web_stream_error">Unable to load the web player. Check the link or try again.</string>
+  <string name="web_stream_unavailable">Android System WebView is unavailable.</string>
+  <string name="web_stream_blocked">This link cannot be opened in the web player.</string>
 </resources>
