@@ -114,5 +114,7 @@
   <string name="web_stream_loading">वेब प्लेयर लोड हो रहा है…</string>
   <string name="web_stream_error">वेब प्लेयर लोड नहीं हुआ। लिंक जाँचें या फिर कोशिश करें।</string>
   <string name="web_stream_unavailable">Android System WebView उपलब्ध नहीं है।</string>
-  <string name="web_stream_blocked">यह लिंक वेब प्लेयर में नहीं खोला जा सकता।</string>
+  <string name="web_stream_blocked">पॉप-अप या विज्ञापन लिंक ब्लॉक किया गया।</string>
+  <string name="web_stream_redirect_blocked">दूसरी वेबसाइट पर रीडायरेक्ट ब्लॉक किया गया।</string>
+  <string name="web_stream_blocked_count">वेब प्लेयर • %d ब्लॉक</string>
 </resources>

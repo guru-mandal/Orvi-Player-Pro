@@ -564,5 +564,7 @@
   <string name="web_stream_loading">Loading web player…</string>
   <string name="web_stream_error">Unable to load the web player. Check the link or try again.</string>
   <string name="web_stream_unavailable">Android System WebView is unavailable.</string>
-  <string name="web_stream_blocked">This link cannot be opened in the web player.</string>
+  <string name="web_stream_blocked">Popup or ad link blocked.</string>
+  <string name="web_stream_redirect_blocked">Blocked redirect to another website.</string>
+  <string name="web_stream_blocked_count">Web Player • %d blocked</string>
 </resources>
