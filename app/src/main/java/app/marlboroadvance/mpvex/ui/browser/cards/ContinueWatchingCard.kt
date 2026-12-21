@@ -73,14 +73,15 @@ fun ContinueWatchingHeroCard(
 
   LaunchedEffect(refreshKey) {
     val loaded = withContext(Dispatchers.IO) {
-      val entity = RecentlyPlayedOps.getLastPlayedEntity() ?: return@withContext null
+      val entity = RecentlyPlayedOps.getLastPlayedVideoEntity() ?: return@withContext null
       val isLocal = !entity.filePath.contains("://") || entity.filePath.startsWith("file://")
       if (isLocal) {
         val cleanPath = entity.filePath.removePrefix("file://")
         if (!File(cleanPath).exists()) return@withContext null
       }
-      val ext = entity.fileName.substringAfterLast('.', "").lowercase()
-      if (app.marlboroadvance.mpvex.utils.storage.FileTypeUtils.isAudioExtension(ext)) return@withContext null
+      if (RecentlyPlayedOps.isAudioEntry(entity.filePath, entity.fileName, entity.launchSource)) {
+        return@withContext null
+      }
 
       val state = playbackStateRepository.getVideoDataByTitle(
         MediaIdentifier.forLocalPath(entity.filePath),

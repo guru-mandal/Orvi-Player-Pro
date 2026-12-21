@@ -121,7 +121,12 @@ fun SmartLibraryBar(modifier: Modifier = Modifier) {
           SmartLibraryMode.InProgress -> {
             val recent = runCatching { RecentlyPlayedOps.getRecentlyPlayed(limit = 30) }.getOrDefault(emptyList())
             entries = recent
-              .filter { !it.filePath.startsWith("http") && !it.filePath.endsWith(".m3u", true) && !it.filePath.endsWith(".m3u8", true) }
+              .filter {
+                !it.filePath.startsWith("http") &&
+                  !it.filePath.endsWith(".m3u", true) &&
+                  !it.filePath.endsWith(".m3u8", true) &&
+                  !RecentlyPlayedOps.isAudioEntry(it.filePath, it.fileName, it.launchSource)
+              }
               .map {
                 SmartVideoEntry(
                   title = it.videoTitle?.takeIf { t -> t.isNotBlank() } ?: it.fileName,

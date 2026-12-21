@@ -5,6 +5,8 @@ import android.net.Uri
 import app.marlboroadvance.mpvex.database.entities.RecentlyPlayedEntity
 import app.marlboroadvance.mpvex.domain.recentlyplayed.repository.RecentlyPlayedRepository
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
+import app.marlboroadvance.mpvex.utils.storage.FileTypeUtils
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -90,10 +92,31 @@ object RecentlyPlayedOps {
     }
   }
 
-  suspend fun getLastPlayedEntity(): app.marlboroadvance.mpvex.database.entities.RecentlyPlayedEntity? {
+  /**
+   * Returns true when a recently-played entry is an audio/music track rather than a video.
+   * Used to keep music playback out of the Continue Watching card and video highlight.
+   */
+  internal fun isAudioEntry(
+    filePath: String,
+    fileName: String,
+    launchSource: String? = null,
+  ): Boolean {
+    val src = launchSource?.trim()?.lowercase(Locale.ROOT)
+    if (src == "audio_library" || src == "music" || src == "audio") return true
+    if (filePath.contains("/audio/media/", ignoreCase = true)) return true
+    val cleanPath = filePath.substringBefore('?').substringBefore('#')
+    val pathExt = cleanPath.substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val nameExt = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    return FileTypeUtils.isAudioExtension(pathExt) || FileTypeUtils.isAudioExtension(nameExt)
+  }
+
+  suspend fun getLastPlayedEntity(): RecentlyPlayedEntity? = getLastPlayedVideoEntity()
+
+  suspend fun getLastPlayedVideoEntity(): RecentlyPlayedEntity? {
     return withContext(Dispatchers.IO) {
       val recent = kotlin.runCatching { repository.getRecentlyPlayed(limit = 50) }.getOrDefault(emptyList())
       for (entity in recent) {
+        if (isAudioEntry(entity.filePath, entity.fileName, entity.launchSource)) continue
         val path = entity.filePath
         if (isNonFileUri(path)) {
           return@withContext entity
@@ -121,13 +144,10 @@ object RecentlyPlayedOps {
     repository
       .observeLastPlayedForHighlight()
       .mapLatest { entity ->
-        val path = entity?.filePath
-        if (path.isNullOrEmpty()) {
-          null
-        } else if (fileExists(path)) {
-          path
+        if (entity != null && !isAudioEntry(entity.filePath, entity.fileName, entity.launchSource) && fileExists(entity.filePath)) {
+          entity.filePath
         } else {
-          null
+          getLastPlayedVideoEntity()?.filePath
         }
       }.distinctUntilChanged()
       .flowOn(Dispatchers.IO)
