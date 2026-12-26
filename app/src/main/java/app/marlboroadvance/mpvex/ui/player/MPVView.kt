@@ -95,13 +95,20 @@ class MPVView(
   var aid: Int by TrackDelegate("aid")
 
   override fun initOptions() {
+    val isLowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
     val profile = decoderPreferences.profile.get()
     MPVLib.setOptionString("profile", profile)
-    setVo(if (decoderPreferences.gpuNext.get()) "gpu-next" else "gpu")
-    
-    // Set GPU API context (Vulkan or OpenGL)
-    if (decoderPreferences.useVulkan.get()) {
-      MPVLib.setOptionString("gpu-context", "androidvk")
+    if (isLowRam) {
+      // Safe rendering & audio defaults for Android Go / low-RAM MediaTek & PowerVR GPUs.
+      setVo("gpu")
+      MPVLib.setOptionString("gpu-context", "android")
+      MPVLib.setOptionString("ao", "audiotrack,opensles")
+    } else {
+      setVo(if (decoderPreferences.gpuNext.get()) "gpu-next" else "gpu")
+      // Set GPU API context (Vulkan or OpenGL)
+      if (decoderPreferences.useVulkan.get()) {
+        MPVLib.setOptionString("gpu-context", "androidvk")
+      }
     }
 
     // Set hwdec with fallback order: HW+ (mediacodec) -> HW (mediacodec-copy) -> SW (no)
@@ -114,11 +121,15 @@ class MPVView(
     if (decoderPreferences.useYUV420P.get()) {
       MPVLib.setOptionString("vf", "format=yuv420p")
     }
-    
-    // Cap demuxer cache for mobile to prevent memory issues
-    val cacheMegs = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) 64 else 32
-    MPVLib.setOptionString("demuxer-max-bytes", "${cacheMegs * 1024 * 1024}")
-    MPVLib.setOptionString("demuxer-max-back-bytes", "${cacheMegs * 1024 * 1024}")
+
+    // Cap demuxer cache carefully on Android Go / low-RAM devices to prevent OOM / LMK kills.
+    val (forwardMegs, backMegs) = when {
+      isLowRam -> 16 to 8
+      android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1 -> 64 to 64
+      else -> 32 to 32
+    }
+    MPVLib.setOptionString("demuxer-max-bytes", "${forwardMegs * 1024 * 1024}")
+    MPVLib.setOptionString("demuxer-max-back-bytes", "${backMegs * 1024 * 1024}")
     
     val logLevel = if (advancedPreferences.verboseLogging.get()) "v" else "warn"
     MPVLib.setOptionString("msg-level", "all=$logLevel")
@@ -129,9 +140,11 @@ class MPVView(
     MPVLib.setOptionString("tls-verify", "yes")
     MPVLib.setOptionString("tls-ca-file", "${context.filesDir.path}/cacert.pem")
 
-    val screenshotDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-    screenshotDir.mkdirs()
-    MPVLib.setOptionString("screenshot-directory", screenshotDir.path)
+    runCatching {
+      val screenshotDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+      screenshotDir.mkdirs()
+      MPVLib.setOptionString("screenshot-directory", screenshotDir.path)
+    }
 
     VideoFilters.entries.forEach {
       MPVLib.setOptionString(it.mpvProperty, it.preference(decoderPreferences).get().toString())

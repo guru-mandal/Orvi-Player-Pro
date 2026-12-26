@@ -44,33 +44,61 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew assembleStandardRelease --stacktrace
 
+      - name: Sign APKs (when signing secrets are configured)
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p ci-apks
+          if [[ -n "$SIGNING_KEYSTORE" && -n "$SIGNING_KEY_ALIAS" && -n "$SIGNING_STORE_PASSWORD" && -n "$KEY_PASSWORD" ]]; then
+            umask 077
+            keystore=$(mktemp)
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$keystore"
+            signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+            for abi in arm64-v8a armeabi-v7a universal x86 x86_64; do
+              src="app/build/outputs/apk/standard/release/app-standard-${abi}-release-unsigned.apk"
+              dst="ci-apks/Orvi-Player-Pro-${abi}.apk"
+              test -s "$src"
+              "$signer" sign --ks "$keystore" --ks-key-alias "$SIGNING_KEY_ALIAS" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$dst" "$src"
+            done
+          else
+            echo "::notice::Signing secrets unavailable; uploading unsigned APKs."
+            for abi in arm64-v8a armeabi-v7a universal x86 x86_64; do
+              cp "app/build/outputs/apk/standard/release/app-standard-${abi}-release-unsigned.apk" "ci-apks/Orvi-Player-Pro-${abi}.apk"
+            done
+          fi
+
       - name: Upload app-arm64-v8a Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Orvi-Player-Pro-arm64-v8a-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release-unsigned.apk
+          name: Orvi-Player-Pro-arm64-v8a-ci-${{ env.SHORT_SHA }}
+          path: ci-apks/Orvi-Player-Pro-arm64-v8a.apk
           if-no-files-found: error
       - name: Upload app-armeabi-v7a Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Orvi-Player-Pro-armeabi-v7a-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/standard/release/app-standard-armeabi-v7a-release-unsigned.apk
+          name: Orvi-Player-Pro-armeabi-v7a-ci-${{ env.SHORT_SHA }}
+          path: ci-apks/Orvi-Player-Pro-armeabi-v7a.apk
           if-no-files-found: error
       - name: Upload app-universal Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Orvi-Player-Pro-universal-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/standard/release/app-standard-universal-release-unsigned.apk
+          name: Orvi-Player-Pro-universal-ci-${{ env.SHORT_SHA }}
+          path: ci-apks/Orvi-Player-Pro-universal.apk
           if-no-files-found: error
       - name: Upload app-x86 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Orvi-Player-Pro-x86-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/standard/release/app-standard-x86-release-unsigned.apk
+          name: Orvi-Player-Pro-x86-ci-${{ env.SHORT_SHA }}
+          path: ci-apks/Orvi-Player-Pro-x86.apk
           if-no-files-found: error
       - name: Upload app-x86_64 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Orvi-Player-Pro-x86_64-release-unsigned-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/standard/release/app-standard-x86_64-release-unsigned.apk
+          name: Orvi-Player-Pro-x86_64-ci-${{ env.SHORT_SHA }}
+          path: ci-apks/Orvi-Player-Pro-x86_64.apk
           if-no-files-found: error

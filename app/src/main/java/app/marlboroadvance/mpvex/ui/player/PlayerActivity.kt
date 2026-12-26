@@ -351,7 +351,7 @@ class PlayerActivity :
     // OPTIMIZATION: Set volume control stream so hardware buttons control media volume
     volumeControlStream = AudioManager.STREAM_MUSIC
 
-    setupMPV()
+    if (!setupMPV()) return
     MediaPlaybackService.createNotificationChannel(this)
     setupAudio()
     setupBackPressHandler()
@@ -892,7 +892,7 @@ class PlayerActivity :
   /**
    * Initializes the MPV player with the necessary paths and observers.
    */
-  private fun setupMPV() {
+  private fun setupMPV(): Boolean {
     // Copy essential files FIRST, before MPV initialization
     runCatching {
       Utils.copyAssets(this@PlayerActivity)
@@ -902,13 +902,24 @@ class PlayerActivity :
       Log.e(TAG, "Error copying MPV config and scripts", e)
     }
 
-    // NOW initialize MPV - it will find and load the scripts we just copied
-    player.initialize(filesDir.path, cacheDir.path)
-    mpvInitialized = true
-    Log.d(TAG, "MPV initialized")
-
-    // Add observer after initialization
-    MPVLib.addObserver(playerObserver)
+    // NOW initialize MPV - guard against native/JNI errors on low-RAM / incompatible devices
+    return try {
+      player.initialize(filesDir.path, cacheDir.path)
+      mpvInitialized = true
+      Log.d(TAG, "MPV initialized")
+      MPVLib.addObserver(playerObserver)
+      true
+    } catch (t: Throwable) {
+      Log.e(TAG, "Failed to initialize MPV player", t)
+      mpvInitialized = false
+      android.widget.Toast.makeText(
+        this,
+        "Player engine failed to start: ${t.message ?: t::class.java.simpleName}",
+        android.widget.Toast.LENGTH_LONG,
+      ).show()
+      finish()
+      false
+    }
   }
 
   /**
