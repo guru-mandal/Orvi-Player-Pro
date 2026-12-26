@@ -69,7 +69,8 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    
+    enableEdgeToEdge()
+
     PermissionUtils.setMediaAccessLauncher(mediaAccessLauncher)
     handleShortcutIntent(intent)
 
@@ -81,12 +82,14 @@ class MainActivity : ComponentActivity() {
       val dark by appearancePreferences.darkMode.collectAsState()
       val isSystemInDarkTheme = isSystemInDarkTheme()
       val isDarkMode = dark == DarkMode.Dark || (dark == DarkMode.System && isSystemInDarkTheme)
-      enableEdgeToEdge(
-        SystemBarStyle.auto(
-          lightScrim = Color.White.toArgb(),
-          darkScrim = Color.Transparent.toArgb(),
-        ) { isDarkMode },
-      )
+      LaunchedEffect(isDarkMode) {
+        enableEdgeToEdge(
+          SystemBarStyle.auto(
+            lightScrim = Color.White.toArgb(),
+            darkScrim = Color.Transparent.toArgb(),
+          ) { isDarkMode },
+        )
+      }
 
       // Auto-connect to saved network connections
       LaunchedEffect(Unit) {

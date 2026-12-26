@@ -37,21 +37,44 @@ class App : Application() {
       )
     }
 
-    Thread.setDefaultUncaughtExceptionHandler(GlobalExceptionHandler(applicationContext, CrashActivity::class.java))
+    // Avoid launching heavy media services / native thumbnail init in the isolated crash-reporter process.
+    val procName = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+      android.app.Application.getProcessName()
+    } else {
+      ""
+    }
+    if (procName.endsWith(":crash")) return
 
-    FastThumbnails.initialize(this)
+    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler(
+      GlobalExceptionHandler(applicationContext, CrashActivity::class.java, previousHandler),
+    )
+
+    // Guard native libmpv thumbnail initializer so low-RAM / Go Edition / ABI issues cannot crash launch.
+    try {
+      FastThumbnails.initialize(this)
+    } catch (t: Throwable) {
+      android.util.Log.e("App", "FastThumbnails failed to initialize; continuing with MediaStore fallback", t)
+    }
 
     // Perform cache maintenance on app startup (non-blocking)
     applicationScope.launch {
-      runCatching {
+      try {
         metadataCache.performMaintenance()
+      } catch (t: Throwable) {
+        android.util.Log.e("App", "Metadata cache maintenance failed", t)
       }
     }
-    
-    // Trigger media scan on app launch to detect new videos
-    applicationScope.launch {
-      runCatching {
-        triggerMediaScanOnLaunch()
+
+    // Skip heavy full-storage launch scan on Android Go / low-RAM devices to prevent OOM/ANR at startup.
+    val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager
+    if (am?.isLowRamDevice != true) {
+      applicationScope.launch {
+        try {
+          triggerMediaScanOnLaunch()
+        } catch (t: Throwable) {
+          android.util.Log.e("App", "Launch media scan failed", t)
+        }
       }
     }
   }

@@ -176,8 +176,8 @@ fun PermissionDeniedState(
         // Allow Access Button
         FilledTonalButton(
           onClick = {
-            if (isPlayStoreBuild) {
-              // Play Store build: Use regular permission request
+            if (isPlayStoreBuild || app.marlboroadvance.mpvex.utils.permission.PermissionUtils.isLowRamDevice(context)) {
+              // Play Store & Android Go builds: Use regular runtime media permission request
               onRequestPermission()
             } else {
               // Standard build: Open All Files Access settings for Android 11+
@@ -187,9 +187,12 @@ fun PermissionDeniedState(
                   intent.data = Uri.parse("package:${context.packageName}")
                   context.startActivity(intent)
                 } catch (_: Exception) {
-                  // Fallback to general All Files Access settings
-                  val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                  context.startActivity(intent)
+                  try {
+                    val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    context.startActivity(intent)
+                  } catch (_: Exception) {
+                    onRequestPermission()
+                  }
                 }
               } else {
                 // For older Android versions, use the regular permission request

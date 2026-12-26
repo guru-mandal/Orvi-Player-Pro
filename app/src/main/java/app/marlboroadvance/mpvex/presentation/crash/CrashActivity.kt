@@ -81,23 +81,65 @@ class CrashActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    val errorText = intent?.getStringExtra("exception").orEmpty()
     lifecycle.coroutineScope.launch {
       logcat = collectLogcat()
     }
-    setContent {
-      val dark by appearancePreferences.darkMode.collectAsState()
-      val isSystemInDarkTheme = isSystemInDarkTheme()
-      val isDarkMode = dark == DarkMode.Dark || (dark == DarkMode.System && isSystemInDarkTheme)
-      enableEdgeToEdge(
-        SystemBarStyle.auto(
-          lightScrim = Color.White.toArgb(),
-          darkScrim = Color.Transparent.toArgb(),
-        ) { isDarkMode },
-      )
-      MpvexTheme {
-        CrashScreen(intent.getStringExtra("exception") ?: "")
+    try {
+      setContent {
+        val dark by appearancePreferences.darkMode.collectAsState()
+        val isSystemInDarkTheme = isSystemInDarkTheme()
+        val isDarkMode = dark == DarkMode.Dark || (dark == DarkMode.System && isSystemInDarkTheme)
+        enableEdgeToEdge(
+          SystemBarStyle.auto(
+            lightScrim = Color.White.toArgb(),
+            darkScrim = Color.Transparent.toArgb(),
+          ) { isDarkMode },
+        )
+        MpvexTheme {
+          CrashScreen(errorText)
+        }
+      }
+    } catch (t: Throwable) {
+      showFallbackCrashView(errorText.ifBlank { t.stackTraceToString() })
+    }
+  }
+
+  private fun showFallbackCrashView(message: String) {
+    val scroll = android.widget.ScrollView(this).apply {
+      setBackgroundColor(android.graphics.Color.rgb(12, 16, 26))
+    }
+    val container = android.widget.LinearLayout(this).apply {
+      orientation = android.widget.LinearLayout.VERTICAL
+      setPadding(36, 72, 36, 48)
+    }
+    val title = android.widget.TextView(this).apply {
+      text = "Orvi Player encountered an error"
+      setTextColor(android.graphics.Color.WHITE)
+      textSize = 18f
+      setPadding(0, 0, 0, 20)
+    }
+    val copyBtn = android.widget.Button(this).apply {
+      text = "Copy Error Log"
+      setOnClickListener {
+        runCatching {
+          clipboardManager.setPrimaryClip(ClipData.newPlainText("Orvi Crash Log", message))
+        }
       }
     }
+    val body = android.widget.TextView(this).apply {
+      text = message
+      setTextColor(android.graphics.Color.rgb(226, 232, 240))
+      typeface = android.graphics.Typeface.MONOSPACE
+      textSize = 11f
+      setTextIsSelectable(true)
+      setPadding(0, 24, 0, 0)
+    }
+    container.addView(title)
+    container.addView(copyBtn)
+    container.addView(body)
+    scroll.addView(container)
+    setContentView(scroll)
   }
 
   override fun onDestroy() {

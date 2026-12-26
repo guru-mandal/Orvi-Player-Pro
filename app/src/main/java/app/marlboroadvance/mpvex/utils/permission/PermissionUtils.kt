@@ -136,11 +136,19 @@ object PermissionUtils {
     }
 
   /**
+   * Returns true on Android Go / low-RAM devices where MANAGE_EXTERNAL_STORAGE is restricted or unavailable.
+   */
+  fun isLowRamDevice(context: Context): Boolean {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+    return am?.isLowRamDevice == true
+  }
+
+  /**
    * Checks whether storage permission is currently granted.
    */
   fun hasStoragePermission(context: Context): Boolean {
     if (!BuildConfig.SCOPED_STORAGE_ONLY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      if (android.os.Environment.isExternalStorageManager()) {
+      if (runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)) {
         return true
       }
     }
@@ -160,12 +168,14 @@ object PermissionUtils {
   /**
    * Handles storage permission and invokes [onPermissionGranted] when granted.
    * On Android 11+, also checks MANAGE_EXTERNAL_STORAGE permission.
+   * On Android Go / low-RAM devices, honors runtime media permissions directly.
    */
   @OptIn(ExperimentalPermissionsApi::class)
   @Composable
   fun handleStoragePermission(onPermissionGranted: () -> Unit): PermissionState {
     val permissionState = rememberStoragePermissionState()
     val context = LocalContext.current
+    val useScopedFallback = remember(context) { isLowRamDevice(context) }
     var lifecycleTrigger by remember { mutableIntStateOf(0) }
 
     // Re-check permission when app resumes from Settings
@@ -185,29 +195,20 @@ object PermissionUtils {
 
     // Wrap permission state to consider MANAGE_EXTERNAL_STORAGE on Android 11+
     val effectivePermissionState =
-      remember(permissionState.status, lifecycleTrigger) {
-        if (!BuildConfig.SCOPED_STORAGE_ONLY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          if (android.os.Environment.isExternalStorageManager()) {
-            object : PermissionState {
-              override val permission = permissionState.permission
-              override val status = PermissionStatus.Granted
-
-              override fun launchPermissionRequest() = permissionState.launchPermissionRequest()
-            }
-          } else {
-            object : PermissionState {
-              override val permission = permissionState.permission
-              override val status = PermissionStatus.Denied(false)
-
-              override fun launchPermissionRequest() = permissionState.launchPermissionRequest()
-            }
-          }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-          android.os.Environment.isExternalStorageManager()
-        ) {
+      remember(permissionState.status, lifecycleTrigger, useScopedFallback) {
+        val isAllFilesGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+          runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)
+        if (isAllFilesGranted) {
           object : PermissionState {
             override val permission = permissionState.permission
             override val status = PermissionStatus.Granted
+
+            override fun launchPermissionRequest() = permissionState.launchPermissionRequest()
+          }
+        } else if (!BuildConfig.SCOPED_STORAGE_ONLY && !useScopedFallback && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          object : PermissionState {
+            override val permission = permissionState.permission
+            override val status = PermissionStatus.Denied(false)
 
             override fun launchPermissionRequest() = permissionState.launchPermissionRequest()
           }

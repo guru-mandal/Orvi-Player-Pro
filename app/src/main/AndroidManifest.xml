@@ -280,7 +280,11 @@
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
             android:hardwareAccelerated="true"
             android:theme="@style/Theme.mpvex" />
-        <activity android:name=".presentation.crash.CrashActivity" />
+        <activity
+            android:name=".presentation.crash.CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.mpvex" />
 
         <activity
             android:name=".ui.mediainfo.MediaInfoActivity"
