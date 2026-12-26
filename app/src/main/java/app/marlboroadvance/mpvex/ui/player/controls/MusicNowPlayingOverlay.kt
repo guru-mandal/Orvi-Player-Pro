@@ -1,9 +1,6 @@
 package app.marlboroadvance.mpvex.ui.player.controls
 
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.MediaStore
@@ -276,19 +273,6 @@ fun MusicNowPlayingOverlay(
     }
   }
 
-  var hudTime by remember { mutableStateOf("") }
-  var hudBattery by remember { mutableStateOf<Int?>(null) }
-  LaunchedEffect(Unit) {
-    while (isActive) {
-      hudTime = android.text.format.DateFormat.getTimeFormat(context).format(Date())
-      val battery = runCatching { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
-      val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-      val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-      hudBattery = if (level >= 0 && scale > 0) level * 100 / scale else null
-      delay(30_000)
-    }
-  }
-
   var isScrubbing by remember { mutableStateOf(false) }
   var scrubPosition by remember { mutableFloatStateOf(position) }
   LaunchedEffect(position, isScrubbing) {
@@ -429,10 +413,9 @@ fun MusicNowPlayingOverlay(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Music status HUD, using the system clock and real battery reading.
       Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Surface(
@@ -452,59 +435,40 @@ fun MusicNowPlayingOverlay(
           }
         }
 
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(4.dp),
+        Surface(
+          modifier = Modifier
+            .clip(CircleShape)
+            .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = { showQueueSheet = true }),
+          shape = CircleShape,
+          color = Color.Black.copy(alpha = 0.30f),
+          border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
         ) {
-          Box(
-            modifier = Modifier.height(42.dp),
-            contentAlignment = Alignment.Center,
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Surface(
-              modifier = Modifier
-                .clip(CircleShape)
-                .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = { showQueueSheet = true }),
-              shape = CircleShape,
-              color = Color.Black.copy(alpha = 0.30f),
-              border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Text(
-                  text = "NOW PLAYING",
-                  style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 1.1.sp,
-                  color = Color.White.copy(alpha = 0.90f),
-                )
-                viewModel.getPlaylistInfo()?.let { queuePos ->
-                  Text(
-                    text = "•",
-                    color = Color.White.copy(alpha = 0.45f),
-                    style = MaterialTheme.typography.labelSmall,
-                  )
-                  Text(
-                    text = queuePos,
-                    color = accentColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.labelSmall,
-                  )
-                }
-              }
-            }
-          }
-          if (hudTime.isNotBlank() || hudBattery != null) {
             Text(
-              text = listOfNotNull(hudTime.takeIf { it.isNotBlank() }, hudBattery?.let { "Battery $it%" }).joinToString("  ·  "),
-              color = Color.White.copy(alpha = 0.82f),
-              fontSize = 11.sp,
-              maxLines = 1,
-              modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.40f)).padding(horizontal = 9.dp, vertical = 4.dp),
+              text = "NOW PLAYING",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              letterSpacing = 1.1.sp,
+              color = Color.White.copy(alpha = 0.90f),
             )
+            viewModel.getPlaylistInfo()?.let { queuePos ->
+              Text(
+                text = "•",
+                color = Color.White.copy(alpha = 0.45f),
+                style = MaterialTheme.typography.labelSmall,
+              )
+              Text(
+                text = queuePos,
+                color = accentColor,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelSmall,
+              )
+            }
           }
         }
 

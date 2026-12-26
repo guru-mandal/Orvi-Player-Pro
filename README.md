@@ -38,7 +38,6 @@
 - **Slowed + Reverb** (`Off`, `Slowed`, `Nightcore`, live Speed/Reverb/Bass sliders & pitch lock)
 - **Sleep Timer** with quick presets, **smooth volume fade-out**, and **End of video/track** auto-pause
 - **Lyrics** — synced sidecar/imported LRC with auto-scroll & tap-to-seek, plus embedded text when exposed by MPV
-- **Clock and battery HUD** on Now Playing
 
 ### IPTV / Live TV & Network Streaming
 - **IPTV / Live TV in Network Tab** — add **M3U / M3U8 URLs**, import local playlist files, or connect via **Xtream Codes login** (Server URL, username & password)
