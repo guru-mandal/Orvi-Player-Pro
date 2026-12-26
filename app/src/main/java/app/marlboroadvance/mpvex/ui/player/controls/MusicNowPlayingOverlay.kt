@@ -29,6 +29,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.offset
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -313,9 +318,62 @@ fun MusicNowPlayingOverlay(
     cleanAudioDisplayTitle(mediaTitle)
   }
 
+  val overlayScope = rememberCoroutineScope()
+  val dismissDragOffset = remember { Animatable(0f) }
+  val dismissThresholdPx = with(LocalDensity.current) { 120.dp.toPx() }
+  val maxDismissOffsetPx = with(LocalDensity.current) { 420.dp.toPx() }
+  val dragProgress = (dismissDragOffset.value / maxDismissOffsetPx).coerceIn(0f, 1f)
+
+  val handleDragToDismissModifier = Modifier.pointerInput(Unit) {
+    detectVerticalDragGestures(
+      onDragEnd = {
+        if (dismissDragOffset.value >= dismissThresholdPx) {
+          overlayScope.launch {
+            dismissDragOffset.animateTo(
+              targetValue = maxDismissOffsetPx * 1.4f,
+              animationSpec = tween(durationMillis = 180),
+            )
+            onBackPress()
+          }
+        } else {
+          overlayScope.launch {
+            dismissDragOffset.animateTo(
+              targetValue = 0f,
+              animationSpec = tween(durationMillis = 200),
+            )
+          }
+        }
+      },
+      onDragCancel = {
+        overlayScope.launch {
+          dismissDragOffset.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 200),
+          )
+        }
+      },
+      onVerticalDrag = { change, dragAmount ->
+        if (dragAmount > 0f || dismissDragOffset.value > 0f) {
+          change.consume()
+          overlayScope.launch {
+            val next = (dismissDragOffset.value + dragAmount).coerceAtLeast(0f)
+            dismissDragOffset.snapTo(next)
+          }
+        }
+      },
+    )
+  }
+
   BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
+      .offset { IntOffset(0, dismissDragOffset.value.roundToInt()) }
+      .graphicsLayer {
+        val s = 1f - (dragProgress * 0.08f)
+        scaleX = s
+        scaleY = s
+        alpha = 1f - (dragProgress * 0.35f)
+      }
       .background(
         Brush.verticalGradient(
           0f to bgTop,
@@ -367,7 +425,20 @@ fun MusicNowPlayingOverlay(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Clean minimalist frosted top bar (no clock/battery over artwork)
+      // Subtle pill handle + clean frosted top bar (drag down smoothly to minimize)
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .then(handleDragToDismissModifier),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Box(
+          modifier = Modifier
+            .padding(bottom = 10.dp)
+            .size(width = 40.dp, height = 4.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.42f)),
+        )
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -465,12 +536,14 @@ fun MusicNowPlayingOverlay(
           }
         }
       }
+      }
 
-      // Artwork breathing space (shows fallback frosted disc card when no cover art exists)
+      // Artwork breathing space (drag down on artwork also smoothly minimizes)
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(artworkHeight),
+          .height(artworkHeight)
+          .then(handleDragToDismissModifier),
         contentAlignment = Alignment.Center,
       ) {
         if (art == null) {

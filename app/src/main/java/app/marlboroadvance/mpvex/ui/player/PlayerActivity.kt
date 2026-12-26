@@ -423,7 +423,7 @@ class PlayerActivity :
     val initialUri = extractUriFromIntent(intent)
     if (initialUri != null && isLocalFileMissing(initialUri)) {
       viewModel.showToast(getString(app.marlboroadvance.mpvex.R.string.toast_file_no_longer_exists))
-      finishAndRemoveTask()
+      finish()
       return
     }
 
@@ -1628,13 +1628,13 @@ class PlayerActivity :
           }
         } else if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
           // No autoplay or no next item, end of playlist: close if setting is enabled
-          finishAndRemoveTask()
+          finish()
         }
         // If autoplay is off and closeAfterReachingEndOfVideo is off, just stay on current video
       } else {
         // Single video playback (no playlist)
         if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
-          finishAndRemoveTask()
+          finish()
         }
       }
     }
@@ -2657,7 +2657,7 @@ class PlayerActivity :
       }
 
       KeyEvent.KEYCODE_MEDIA_STOP -> {
-        finishAndRemoveTask()
+        finish()
         return true
       }
 
@@ -3127,7 +3127,7 @@ class PlayerActivity :
       if (nextIndex < playlist.size) {
         loadPlaylistItemInternal(nextIndex)
       } else if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
-        finishAndRemoveTask()
+        finish()
       }
       return
     }
