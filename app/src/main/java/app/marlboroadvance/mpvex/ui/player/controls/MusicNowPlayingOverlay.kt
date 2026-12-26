@@ -872,7 +872,7 @@ fun MusicNowPlayingOverlay(
         )
         MusicMenuItem(
           icon = Icons.Filled.Headset,
-          title = "Play in background",
+          title = "Minimize player",
           accentColor = accentColor,
           mutedColor = mutedColor,
           onClick = {

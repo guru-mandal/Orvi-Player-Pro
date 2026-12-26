@@ -96,6 +96,7 @@ import app.marlboroadvance.mpvex.database.repository.PlaylistRepository
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
+import app.marlboroadvance.mpvex.utils.media.MediaUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -876,7 +877,7 @@ private fun launchAudioQueue(
     putParcelableArrayListExtra("playlist", windowUris)
     putExtra("playlist_index", adjustedIndex)
   }
-  context.startActivity(intent)
+  MediaUtils.launchPlayer(context, intent)
 }
 
 private suspend fun queryDeviceAudio(context: Context): List<AudioTrackItem> =

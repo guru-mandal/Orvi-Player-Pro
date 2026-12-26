@@ -14,10 +14,15 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +32,11 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -50,6 +59,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +71,8 @@ import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.WhatsNewDialog
 import org.koin.compose.koinInject
 import app.marlboroadvance.mpvex.ui.browser.audio.AudioListScreen
+import app.marlboroadvance.mpvex.ui.player.MusicPlaybackSession
+import app.marlboroadvance.mpvex.ui.player.MiniMusicState
 import app.marlboroadvance.mpvex.ui.browser.folderlist.FolderListScreen
 import app.marlboroadvance.mpvex.ui.browser.networkstreaming.NetworkStreamingScreen
 import app.marlboroadvance.mpvex.ui.browser.playlist.PlaylistScreen
@@ -140,6 +153,7 @@ object MainScreen : Screen {
     val density = LocalDensity.current
     val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 600
 
+    val miniMusic by MusicPlaybackSession.state.collectAsState()
     val hideNavigationBar by _shouldHideNavigationBar.collectAsState()
     val pendingShortcutTab by _pendingShortcutTab.collectAsState()
     val appearancePreferences = koinInject<AppearancePreferences>()
@@ -172,6 +186,12 @@ object MainScreen : Screen {
     Scaffold(
       modifier = Modifier.fillMaxSize(),
       bottomBar = {
+        Column {
+          miniMusic?.let { session ->
+            MiniMusicBar(session, Modifier
+              .then(if (isTabletLayout || hideNavigationBar) Modifier.navigationBarsPadding() else Modifier)
+              .padding(horizontal = 14.dp, vertical = 4.dp))
+          }
         if (!isTabletLayout) {
           // Animated bottom navigation bar with slide animations
           AnimatedVisibility(
@@ -246,6 +266,7 @@ object MainScreen : Screen {
             }
           }
         }
+        }
       }
     ) { paddingValues ->
       Row(modifier = Modifier.fillMaxSize()) {
@@ -302,7 +323,7 @@ object MainScreen : Screen {
         }
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         // Use 96dp bottom padding for floating pill dock on phone, compact on tablet rail
-        val fabBottomPadding = if (isTabletLayout) 16.dp else 96.dp
+        val fabBottomPadding = (if (isTabletLayout) 16.dp else 96.dp) + if (miniMusic != null) 64.dp else 0.dp
 
         AnimatedContent(
           targetState = selectedTab,
@@ -378,6 +399,44 @@ object MainScreen : Screen {
           }
         }
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun MiniMusicBar(session: MiniMusicState, modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(22.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
+    shadowElevation = 4.dp,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Row(
+        modifier = Modifier.weight(1f).clickable { MusicPlaybackSession.open(context) }.padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(24.dp))
+        Text(session.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+          style = MaterialTheme.typography.titleSmall)
+      }
+      IconButton(onClick = { MusicPlaybackSession.toggle() }) {
+        Icon(
+          if (session.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+          contentDescription = if (session.paused) "Play" else "Pause",
+        )
+      }
+      IconButton(onClick = { MusicPlaybackSession.stop() }) {
+        Icon(Icons.Filled.Close, contentDescription = "Close music player")
       }
     }
   }

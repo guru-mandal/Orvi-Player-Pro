@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
@@ -38,6 +39,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
+import app.marlboroadvance.mpvex.MainActivity
 import app.marlboroadvance.mpvex.database.entities.PlaybackStateEntity
 import app.marlboroadvance.mpvex.databinding.PlayerLayoutBinding
 import app.marlboroadvance.mpvex.domain.playbackstate.repository.PlaybackStateRepository
@@ -237,6 +239,8 @@ class PlayerActivity :
   private lateinit var pipHelper: MPVPipHelper
 
   private var isReady = false // Single flag: true when video loaded and ready
+  private var lastMediaSwitchAt = -1000L
+  private var lastMinimizeAt = -1000L
   private var isUserFinishing = false
   private var isManualBackgroundPlayback = false // Track manual background playback trigger
   private var noisyReceiverRegistered = false
@@ -491,6 +495,11 @@ class PlayerActivity :
       return
     }
 
+    if (isMusicPlayback && isReady) {
+      minimizeMusicInsideApp()
+      return
+    }
+
     // Check if auto PIP is enabled - enter PIP mode instead of finishing
     if (!isMusicPlayback && playerPreferences.autoPiPOnNavigation.get() && isReady) {
       pipHelper.enterPipMode()
@@ -508,8 +517,11 @@ class PlayerActivity :
         PlayerControls(
           viewModel = viewModel,
           onBackPress = {
-            isUserFinishing = true
-            finish()
+            if (isMusicPlayback && isReady) minimizeMusicInsideApp()
+            else if (!isFinishing) {
+              isUserFinishing = true
+              finish()
+            }
           },
           modifier = Modifier,
         )
@@ -586,6 +598,7 @@ class PlayerActivity :
   @RequiresApi(Build.VERSION_CODES.P)
   override fun onDestroy() {
     Log.d(TAG, "PlayerActivity onDestroy")
+    MusicPlaybackSession.clear(this)
 
     runCatching {
       // OPTIMIZATION: Prevent any further UI updates or callbacks
@@ -635,13 +648,12 @@ class PlayerActivity :
     // Stop media notification service when activity is destroyed
     endBackgroundPlayback()
 
-    // Don't cleanup MPV if we're doing manual background playback
-    if (!isFinishing || isManualBackgroundPlayback) return
-
+    // onDestroy means the Activity owning the native player is gone. Minimize
+    // merely stops it, and does not reach this method.
     runCatching {
       MPVLib.removeObserver(playerObserver)
 
-      if (isReady) {
+      if (mpvInitialized) {
         // Pause playback first to reduce thread activity
         MPVLib.setPropertyBoolean("pause", true)
 
@@ -724,6 +736,8 @@ class PlayerActivity :
 
   @RequiresApi(Build.VERSION_CODES.P)
   override fun finish() {
+    MusicPlaybackSession.clear(this)
+    if (isFinishing) return
     runCatching {
       // Don't restore UI during normal finish to prevent flickering
       // System will handle UI restoration automatically
@@ -744,6 +758,8 @@ class PlayerActivity :
 
   // finishAndRemoveTask() was added in API 21, but since our minSdk is 26, it's always available
   override fun finishAndRemoveTask() {
+    MusicPlaybackSession.clear(this)
+    if (isFinishing) return
     runCatching {
       // Don't restore UI during normal finish to prevent flickering
       // System will handle UI restoration automatically
@@ -1380,7 +1396,7 @@ class PlayerActivity :
    * @param index The index of the playlist item to play
    */
   internal fun playPlaylistItem(index: Int) {
-    if (index in playlist.indices) {
+    if (index in playlist.indices && acceptMediaSwitch()) {
       loadPlaylistItem(index)
     }
   }
@@ -1573,6 +1589,9 @@ class PlayerActivity :
       window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
     updateMediaSessionPlaybackState(!isPaused)
+    if (isMusicPlayback && isReady && !isFinishing) {
+      MusicPlaybackSession.publish(this, fileName, isPaused)
+    }
     runCatching {
       if (isInPictureInPictureMode) {
         pipHelper.updatePictureInPictureParams()
@@ -1587,6 +1606,7 @@ class PlayerActivity :
    */
   private fun handleEndOfFile(isEof: Boolean) {
     if (isEof) {
+      if (isFinishing || player.isExiting || SystemClock.elapsedRealtime() - lastMediaSwitchAt < 450L) return
       // Sleep timer: stop at end of current video/track
       if (viewModel.stopAtEndOfVideo.value) {
         viewModel.startTimer(0)
@@ -1610,7 +1630,7 @@ class PlayerActivity :
         }
 
         // Check if autoplay next video is enabled
-        val autoplayEnabled = playerPreferences.autoplayNextVideo.get()
+        val autoplayEnabled = isMusicPlayback || playerPreferences.autoplayNextVideo.get()
 
         if (hasNextItem && (autoplayEnabled || viewModel.shouldRepeatPlaylist())) {
           // Play next item in playlist
@@ -1628,14 +1648,14 @@ class PlayerActivity :
             playlistIndex = 0
             loadPlaylistItem(0)
           }
-        } else if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
+        } else if (!isMusicPlayback && playerPreferences.closeAfterReachingEndOfVideo.get()) {
           // No autoplay or no next item, end of playlist: close if setting is enabled
           finishAndRemoveTask()
         }
         // If autoplay is off and closeAfterReachingEndOfVideo is off, just stay on current video
       } else {
         // Single video playback (no playlist)
-        if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
+        if (!isMusicPlayback && playerPreferences.closeAfterReachingEndOfVideo.get()) {
           finishAndRemoveTask()
         }
       }
@@ -1768,6 +1788,11 @@ class PlayerActivity :
 
     // Start media notification service (like YouTube - always show notification)
     startBackgroundPlayback()
+    if (isMusicPlayback) {
+      MusicPlaybackSession.publish(this, fileName, viewModel.paused ?: false)
+    } else {
+      MusicPlaybackSession.clear(this)
+    }
 
     // Reset AB loop values when video changes
     viewModel.clearABLoop()
@@ -2310,6 +2335,7 @@ class PlayerActivity :
 
       val launchSource =
         when {
+          isMusicPlayback -> "audio_library"
           intent.getStringExtra("launch_source") != null -> intent.getStringExtra("launch_source")
           intent.action == Intent.ACTION_SEND -> "share"
           else -> "normal"
@@ -2394,6 +2420,12 @@ class PlayerActivity :
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
 
+    // Notification / mini-player reopening carries no media: preserve the current
+    // URI, title, queue and MPV session. Never load an empty file or reset it.
+    if (extractUriFromIntent(intent) == null && intent.getStringExtra("file_path").isNullOrBlank()) return
+    if (!acceptMediaSwitch()) return
+    MusicPlaybackSession.clear(this)
+
     // Update the intent first so getFileName uses the new intent data
     setIntent(intent)
 
@@ -2418,6 +2450,13 @@ class PlayerActivity :
       playlistWindowOffset = 0
       playlistTotalCount = -1
       playlist = playlistFromIntent
+    } else {
+      // A real new file without playlist extras must not inherit the old music queue.
+      playlistId = null
+      playlistIndex = 0
+      playlistWindowOffset = 0
+      playlistTotalCount = -1
+      playlist = emptyList()
     }
 
     // If playlist is empty but playlist_id is provided, load from database
@@ -2460,7 +2499,7 @@ class PlayerActivity :
     getPlayableUri(intent)?.let { uri ->
       // Avoid blocking UI thread while mpv opens network streams (e.g., HLS).
       lifecycleScope.launch(Dispatchers.Default) {
-        MPVLib.command("loadfile", uri)
+        if (mpvInitialized && !player.isExiting && !isFinishing) MPVLib.command("loadfile", uri)
       }
     }
   }
@@ -2915,6 +2954,10 @@ class PlayerActivity :
    */
   @RequiresApi(Build.VERSION_CODES.P)
   fun triggerBackgroundPlayback() {
+    if (isMusicPlayback && isReady) {
+      minimizeMusicInsideApp()
+      return
+    }
     if (fileName.isBlank() || !isReady) {
       Log.w(TAG, "Cannot trigger background playback: video not ready")
       return
@@ -2934,6 +2977,36 @@ class PlayerActivity :
       flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
     startActivity(intent)
+  }
+
+  private fun acceptMediaSwitch(): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    if (isFinishing || isUserFinishing || player.isExiting || now - lastMediaSwitchAt < 280L) return false
+    lastMediaSwitchAt = now
+    return true
+  }
+
+  private fun minimizeMusicInsideApp() {
+    val now = SystemClock.elapsedRealtime()
+    if (isFinishing || now - lastMinimizeAt < 400L) return
+    lastMinimizeAt = now
+    MusicPlaybackSession.publish(this, fileName, viewModel.paused ?: false)
+    // MainActivity and the single-task player use distinct task affinities: reopening
+    // either one does not clear the other or restart native playback.
+    startActivity(Intent(this, MainActivity::class.java).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    })
+  }
+
+  internal fun toggleMusicFromMiniPlayer() {
+    if (isMusicPlayback && isReady && !isFinishing && !player.isExiting) viewModel.pauseUnpause()
+  }
+
+  internal fun stopMusicFromMiniPlayer() {
+    if (isMusicPlayback && !isFinishing) {
+      isUserFinishing = true
+      finish()
+    }
   }
 
   // ==================== PlayerHost ====================
@@ -3023,7 +3096,7 @@ class PlayerActivity :
    * Play the next video in the playlist
    */
   fun playNext() {
-    if (playlist.isEmpty()) return
+    if (playlist.isEmpty() || !acceptMediaSwitch()) return
 
     // Use total count if we're doing windowed loading, otherwise use playlist size
     val effectiveSize = if (playlistTotalCount > 0) playlistTotalCount else playlist.size
@@ -3063,7 +3136,7 @@ class PlayerActivity :
    * Play the previous video in the playlist
    */
   fun playPrevious() {
-    if (playlist.isEmpty()) return
+    if (playlist.isEmpty() || !acceptMediaSwitch()) return
 
     // Use total count if we're doing windowed loading, otherwise use playlist size
     val effectiveSize = if (playlistTotalCount > 0) playlistTotalCount else playlist.size
@@ -3135,7 +3208,7 @@ class PlayerActivity :
       val nextIndex = index + 1
       if (nextIndex < playlist.size) {
         loadPlaylistItemInternal(nextIndex)
-      } else if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
+      } else if (!isMusicPlayback && playerPreferences.closeAfterReachingEndOfVideo.get()) {
         finishAndRemoveTask()
       }
       return
@@ -3190,7 +3263,7 @@ class PlayerActivity :
     // Load the new video
     // Avoid blocking UI thread while mpv opens network streams (e.g., HLS).
     lifecycleScope.launch(Dispatchers.Default) {
-      MPVLib.command("loadfile", playableUri)
+      if (mpvInitialized && !player.isExiting && !isFinishing) MPVLib.command("loadfile", playableUri)
     }
 
     // Update media title (this will trigger UI update)
@@ -3341,7 +3414,7 @@ class PlayerActivity :
         fileSize = fileSize,
         width = width,
         height = height,
-        launchSource = "playlist",
+        launchSource = if (isMusicPlayback || PlaybackPolicy.isMusic(null, null, uri.toString(), name)) "audio_library" else "playlist",
         playlistId = playlistId,
       )
 
