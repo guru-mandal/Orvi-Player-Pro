@@ -766,7 +766,9 @@ class PlayerActivity :
   override fun onStop() {
     runCatching {
       pipHelper.onStop()
-      if (!isFinishing && !isUserFinishing) {
+      // Music already saved its state in onPause; avoid a second batch of native reads
+      // during the surface/background transition.
+      if (!isMusicPlayback && !isFinishing && !isUserFinishing) {
         saveVideoPlaybackState(fileName)
       }
 
@@ -2832,6 +2834,13 @@ class PlayerActivity :
    * Responsible for starting and binding to the MediaPlaybackService, which
    * handles background playback.
    */
+  internal fun updateMusicNotificationArtwork(source: String?, artwork: android.graphics.Bitmap) {
+    if (!isMusicPlayback || source != musicSourceUri || isFinishing || isUserFinishing) return
+    MediaPlaybackService.thumbnail = artwork
+    val artist = runCatching { MPVLib.getPropertyString("metadata/artist") }.getOrNull() ?: ""
+    mediaPlaybackService?.setMediaInfo(title = fileName, artist = artist, thumbnail = artwork)
+  }
+
   private fun startBackgroundPlayback() {
     if (fileName.isBlank() || !isReady) {
       Log.w(TAG, "Cannot start background playback: video not ready")
@@ -2851,7 +2860,7 @@ class PlayerActivity :
     
     // Get media info before starting service
     val artist = runCatching { MPVLib.getPropertyString("metadata/artist") }.getOrNull() ?: ""
-    val thumbnail = runCatching { MPVLib.grabThumbnail(1080) }.getOrNull()
+    val thumbnail = if (isMusicPlayback) null else runCatching { MPVLib.grabThumbnail(1080) }.getOrNull()
     
     // Pass media info via intent extras
     val intent = Intent(this, MediaPlaybackService::class.java).apply {

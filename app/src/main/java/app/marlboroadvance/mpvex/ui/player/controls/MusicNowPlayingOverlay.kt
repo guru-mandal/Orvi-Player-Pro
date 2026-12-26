@@ -35,6 +35,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -106,6 +108,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import android.widget.Toast
 import kotlinx.coroutines.launch
@@ -123,6 +126,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -299,6 +304,10 @@ fun MusicNowPlayingOverlay(
   }
 
   val art = metadata.artwork
+  // Share the independently decoded cover with the media notification as well.
+  LaunchedEffect(artworkSource, art) {
+    if (art != null) activity?.updateMusicNotificationArtwork(artworkSource, art)
+  }
   val rawTheme = remember(art) { extractMusicTheme(art) }
   val themeSpec = tween<Color>(durationMillis = 650)
   val bgTop by animateColorAsState(rawTheme.bgTop, animationSpec = themeSpec, label = "music_bg_top")
@@ -324,39 +333,7 @@ fun MusicNowPlayingOverlay(
         ),
       ),
   ) {
-    val artworkHeight = (maxHeight * 0.38f).coerceIn(140.dp, 420.dp)
-    if (art != null) {
-      // Seamless full-bleed top album artwork that melts softly into the album-tinted theme.
-      val heroHeight = (maxHeight * 0.57f).coerceAtLeast(320.dp)
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(heroHeight)
-          .align(Alignment.TopCenter),
-      ) {
-        Image(
-          bitmap = art.asImageBitmap(),
-          contentDescription = "Album artwork",
-          contentScale = ContentScale.Crop,
-          alignment = Alignment.TopCenter,
-          modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-          Modifier
-            .fillMaxSize()
-            .background(
-              Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.38f),
-                0.18f to Color.Transparent,
-                0.48f to Color.Transparent,
-                0.72f to bgTop.copy(alpha = 0.58f),
-                0.90f to bgTop.copy(alpha = 0.94f),
-                1f to bgTop,
-              ),
-            ),
-        )
-      }
-    }
+    val artworkHeight = (maxHeight * 0.40f).coerceIn(140.dp, 430.dp)
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -466,14 +443,22 @@ fun MusicNowPlayingOverlay(
         }
       }
 
-      // Artwork breathing space (shows fallback frosted disc card when no cover art exists)
+      // Keep the entire original cover visible, regardless of its aspect ratio.
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .height(artworkHeight),
         contentAlignment = Alignment.Center,
       ) {
-        if (art == null) {
+        if (art != null) {
+          Image(
+            bitmap = art.asImageBitmap(),
+            contentDescription = "Album artwork",
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
+          )
+        } else {
           Surface(
             modifier = Modifier.size(210.dp),
             shape = RoundedCornerShape(32.dp),
@@ -1069,6 +1054,44 @@ fun MusicNowPlayingOverlay(
       viewModel.getPlaylistData().orEmpty()
     }
     val queueListState = rememberLazyListState()
+    var dragSource by remember(mediaPath, mediaTitle, queueRefreshKey) { mutableIntStateOf(-1) }
+    var dragTarget by remember(mediaPath, mediaTitle, queueRefreshKey) { mutableIntStateOf(-1) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var dragGrabOffset by remember { mutableFloatStateOf(0f) }
+    val edgeScrollPx = with(LocalDensity.current) { 52.dp.toPx() }
+    val reorderQueue by rememberUpdatedState<(Int, Int) -> Unit> { from, to ->
+      if (from != to && from in queueItems.indices && to in queueItems.indices) {
+        // Manual queue order takes precedence over random shuffle order.
+        if (viewModel.shuffleEnabled.value) {
+          viewModel.toggleShuffle()
+          Toast.makeText(context, "Shuffle off · Manual queue order", Toast.LENGTH_SHORT).show()
+        }
+        viewModel.movePlaylistItem(queueItems[from].index, queueItems[to].index)
+        queueRefreshKey++
+      }
+    }
+    fun updateDragTarget() {
+      val visible = queueListState.layoutInfo.visibleItemsInfo
+      dragTarget = visible.minByOrNull {
+        kotlin.math.abs(dragY - (it.offset + it.size / 2f))
+      }?.index ?: dragTarget
+    }
+    LaunchedEffect(dragSource) {
+      if (dragSource < 0) return@LaunchedEffect
+      while (isActive) {
+        val info = queueListState.layoutInfo
+        val scroll = when {
+          dragY < info.viewportStartOffset + edgeScrollPx -> -edgeScrollPx / 7f
+          dragY > info.viewportEndOffset - edgeScrollPx -> edgeScrollPx / 7f
+          else -> 0f
+        }
+        if (scroll != 0f) {
+          queueListState.scrollBy(scroll)
+          updateDragTarget()
+        }
+        delay(16)
+      }
+    }
     LaunchedEffect(mediaPath, mediaTitle) {
       val currentIdx = queueItems.indexOfFirst { it.isPlaying }
       if (currentIdx >= 0) {
@@ -1104,7 +1127,7 @@ fun MusicNowPlayingOverlay(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-              text = if (queueItems.isNotEmpty()) "${queueItems.size} tracks" else "Single track playing",
+              text = if (queueItems.isNotEmpty()) "${queueItems.size} tracks · Hold & drag to reorder" else "Single track playing",
               style = MaterialTheme.typography.bodySmall,
               color = Color.White.copy(alpha = 0.65f),
               modifier = Modifier.padding(horizontal = 4.dp),
@@ -1158,16 +1181,65 @@ fun MusicNowPlayingOverlay(
         } else {
           LazyColumn(
             state = queueListState,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+              .weight(1f)
+              .pointerInput(mediaPath, mediaTitle, queueRefreshKey) {
+                detectDragGesturesAfterLongPress(
+                  onDragStart = { point ->
+                    val row = queueListState.layoutInfo.visibleItemsInfo.firstOrNull {
+                      point.y >= it.offset && point.y < it.offset + it.size
+                    }
+                    if (row != null) {
+                      dragSource = row.index
+                      dragTarget = row.index
+                      dragY = point.y
+                      dragGrabOffset = point.y - row.offset
+                    }
+                  },
+                  onDrag = { change, amount ->
+                    if (dragSource >= 0) {
+                      change.consume()
+                      dragY += amount.y
+                      updateDragTarget()
+                    }
+                  },
+                  onDragEnd = {
+                    val from = dragSource
+                    val to = dragTarget
+                    dragSource = -1
+                    dragTarget = -1
+                    reorderQueue(from, to)
+                  },
+                  onDragCancel = {
+                    dragSource = -1
+                    dragTarget = -1
+                  },
+                )
+              },
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             itemsIndexed(queueItems, key = { idx, item -> "${item.uri}_$idx" }) { listPos, item ->
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
+                  .zIndex(if (listPos == dragSource) 1f else 0f)
+                  .graphicsLayer {
+                    if (listPos == dragSource) {
+                      val rowOffset = queueListState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == listPos }?.offset
+                      translationY = if (rowOffset != null) dragY - dragGrabOffset - rowOffset else 0f
+                    } else {
+                      translationY = 0f
+                    }
+                  }
                   .clip(RoundedCornerShape(12.dp))
                   .background(
-                    if (item.isPlaying) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                    when {
+                      listPos == dragSource -> surfaceColor
+                      dragSource >= 0 && listPos == dragTarget -> accentColor.copy(alpha = 0.25f)
+                      item.isPlaying -> Color.White.copy(alpha = 0.14f)
+                      else -> Color.Transparent
+                    },
                   )
                   .clickable {
                     viewModel.playPlaylistItem(item.index)
@@ -1202,8 +1274,7 @@ fun MusicNowPlayingOverlay(
                 if (listPos > 0) {
                   IconButton(
                     onClick = {
-                      viewModel.movePlaylistItem(item.index, item.index - 1)
-                      queueRefreshKey++
+                      reorderQueue(listPos, listPos - 1)
                     },
                     modifier = Modifier.size(32.dp),
                   ) {
@@ -1218,8 +1289,7 @@ fun MusicNowPlayingOverlay(
                 if (listPos < queueItems.lastIndex) {
                   IconButton(
                     onClick = {
-                      viewModel.movePlaylistItem(item.index, item.index + 1)
-                      queueRefreshKey++
+                      reorderQueue(listPos, listPos + 1)
                     },
                     modifier = Modifier.size(32.dp),
                   ) {
