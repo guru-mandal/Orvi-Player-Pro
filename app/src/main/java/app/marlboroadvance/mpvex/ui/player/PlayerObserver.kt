@@ -8,7 +8,7 @@ class PlayerObserver(
 ) : MPVLib.EventObserver {
   override fun eventProperty(property: String) {
     if (activity.player.isExiting) return
-    activity.runOnUiThread { activity.onObserverEvent(property) }
+    activity.runOnUiThread { if (!activity.isFinishing && !activity.player.isExiting) activity.onObserverEvent(property) }
   }
 
   override fun eventProperty(
@@ -16,7 +16,7 @@ class PlayerObserver(
     value: Long,
   ) {
     if (activity.player.isExiting) return
-    activity.runOnUiThread { activity.onObserverEvent(property, value) }
+    activity.runOnUiThread { if (!activity.isFinishing && !activity.player.isExiting) activity.onObserverEvent(property, value) }
   }
 
   override fun eventProperty(
@@ -24,7 +24,7 @@ class PlayerObserver(
     value: Boolean,
   ) {
     if (activity.player.isExiting) return
-    activity.runOnUiThread { activity.onObserverEvent(property, value) }
+    activity.runOnUiThread { if (!activity.isFinishing && !activity.player.isExiting) activity.onObserverEvent(property, value) }
   }
 
   override fun eventProperty(
@@ -32,7 +32,7 @@ class PlayerObserver(
     value: String,
   ) {
     if (activity.player.isExiting) return
-    activity.runOnUiThread { activity.onObserverEvent(property, value) }
+    activity.runOnUiThread { if (!activity.isFinishing && !activity.player.isExiting) activity.onObserverEvent(property, value) }
   }
 
   override fun eventProperty(
@@ -40,7 +40,7 @@ class PlayerObserver(
     value: Double,
   ) {
     if (activity.player.isExiting) return
-    activity.runOnUiThread { activity.onObserverEvent(property, value) }
+    activity.runOnUiThread { if (!activity.isFinishing && !activity.player.isExiting) activity.onObserverEvent(property, value) }
   }
 
   @Suppress("EmptyFunctionBlock")
@@ -49,11 +49,11 @@ class PlayerObserver(
     value: MPVNode,
   ) {
     if (activity.player.isExiting) return
-    activity.runOnUiThread { activity.onObserverEvent(property, value) }
+    activity.runOnUiThread { if (!activity.isFinishing && !activity.player.isExiting) activity.onObserverEvent(property, value) }
   }
 
   override fun event(eventId: Int, data: MPVNode) {
     if (activity.player.isExiting) return
-    activity.runOnUiThread { activity.event(eventId) }
+    activity.runOnUiThread { if (!activity.isFinishing && !activity.player.isExiting) activity.event(eventId) }
   }
 }

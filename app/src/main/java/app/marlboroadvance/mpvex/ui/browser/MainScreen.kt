@@ -1,23 +1,22 @@
 package app.marlboroadvance.mpvex.ui.browser
 
 import android.annotation.SuppressLint
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +26,13 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,6 +44,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,10 +56,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.BuildConfig
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
@@ -60,6 +69,8 @@ import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.WhatsNewDialog
 import org.koin.compose.koinInject
 import app.marlboroadvance.mpvex.ui.browser.audio.AudioListScreen
+import app.marlboroadvance.mpvex.ui.player.MusicPlaybackSession
+import app.marlboroadvance.mpvex.ui.player.MiniMusicState
 import app.marlboroadvance.mpvex.ui.browser.folderlist.FolderListScreen
 import app.marlboroadvance.mpvex.ui.browser.networkstreaming.NetworkStreamingScreen
 import app.marlboroadvance.mpvex.ui.browser.playlist.PlaylistScreen
@@ -137,9 +148,10 @@ object MainScreen : Screen {
     }
 
     val context = LocalContext.current
-    val density = LocalDensity.current
+    val tabStateHolder = rememberSaveableStateHolder()
     val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 600
 
+    val miniMusic by MusicPlaybackSession.state.collectAsState()
     val hideNavigationBar by _shouldHideNavigationBar.collectAsState()
     val pendingShortcutTab by _pendingShortcutTab.collectAsState()
     val appearancePreferences = koinInject<AppearancePreferences>()
@@ -172,6 +184,12 @@ object MainScreen : Screen {
     Scaffold(
       modifier = Modifier.fillMaxSize(),
       bottomBar = {
+        Column {
+          miniMusic?.let { session ->
+            MiniMusicBar(session, Modifier
+              .then(if (isTabletLayout || hideNavigationBar) Modifier.navigationBarsPadding() else Modifier)
+              .padding(horizontal = 14.dp, vertical = 4.dp))
+          }
         if (!isTabletLayout) {
           // Animated bottom navigation bar with slide animations
           AnimatedVisibility(
@@ -246,6 +264,7 @@ object MainScreen : Screen {
             }
           }
         }
+        }
       }
     ) { paddingValues ->
       Row(modifier = Modifier.fillMaxSize()) {
@@ -302,73 +321,15 @@ object MainScreen : Screen {
         }
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         // Use 96dp bottom padding for floating pill dock on phone, compact on tablet rail
-        val fabBottomPadding = if (isTabletLayout) 16.dp else 96.dp
+        val fabBottomPadding = (if (isTabletLayout) 16.dp else 96.dp) + if (miniMusic != null) 64.dp else 0.dp
 
-        AnimatedContent(
-          targetState = selectedTab,
-          transitionSpec = {
-            // Material 3 Expressive slide-in-fade animation (like Google Phone app)
-            val slideDistance = with(density) { 48.dp.roundToPx() }
-            val animationDuration = 250
-            
-            if (targetState > initialState) {
-              // Moving forward: slide in from right with fade
-              (slideInHorizontally(
-                animationSpec = tween(
-                  durationMillis = animationDuration,
-                  easing = FastOutSlowInEasing
-                ),
-                initialOffsetX = { slideDistance }
-              ) + fadeIn(
-                animationSpec = tween(
-                  durationMillis = animationDuration,
-                  easing = FastOutSlowInEasing
-                )
-              )) togetherWith (slideOutHorizontally(
-                animationSpec = tween(
-                  durationMillis = animationDuration,
-                  easing = FastOutSlowInEasing
-                ),
-                targetOffsetX = { -slideDistance }
-              ) + fadeOut(
-                animationSpec = tween(
-                  durationMillis = animationDuration / 2,
-                  easing = FastOutSlowInEasing
-                )
-              ))
-            } else {
-              // Moving backward: slide in from left with fade
-              (slideInHorizontally(
-                animationSpec = tween(
-                  durationMillis = animationDuration,
-                  easing = FastOutSlowInEasing
-                ),
-                initialOffsetX = { -slideDistance }
-              ) + fadeIn(
-                animationSpec = tween(
-                  durationMillis = animationDuration,
-                  easing = FastOutSlowInEasing
-                )
-              )) togetherWith (slideOutHorizontally(
-                animationSpec = tween(
-                  durationMillis = animationDuration,
-                  easing = FastOutSlowInEasing
-                ),
-                targetOffsetX = { slideDistance }
-              ) + fadeOut(
-                animationSpec = tween(
-                  durationMillis = animationDuration / 2,
-                  easing = FastOutSlowInEasing
-                )
-              ))
-            }
-          },
-          label = "tab_animation"
-        ) { targetTab ->
+        // Only the selected destination may be composed. AnimatedContent kept outgoing
+        // tabs (and their lifecycle observers) alive during rapid navigation.
+        tabStateHolder.SaveableStateProvider(selectedTab) {
           CompositionLocalProvider(
             LocalNavigationBarHeight provides fabBottomPadding
           ) {
-            when (targetTab) {
+            when (selectedTab) {
               0 -> FolderListScreen.Content()
               1 -> AudioListScreen.Content()
               2 -> RecentlyPlayedScreen.Content()
@@ -378,6 +339,55 @@ object MainScreen : Screen {
           }
         }
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun MiniMusicBar(session: MiniMusicState, modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(22.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
+    shadowElevation = 4.dp,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Row(
+        modifier = Modifier.weight(1f).clickable { MusicPlaybackSession.open(context) }.padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        if (session.artwork != null) {
+          Image(session.artwork.asImageBitmap(), contentDescription = "Album art", contentScale = ContentScale.Crop,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+        } else {
+          Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp))
+        }
+        Text(session.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+          style = MaterialTheme.typography.titleSmall)
+      }
+      IconButton(onClick = { MusicPlaybackSession.previous() }, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous song")
+      }
+      IconButton(onClick = { MusicPlaybackSession.toggle() }, modifier = Modifier.size(40.dp)) {
+        Icon(
+          if (session.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+          contentDescription = if (session.paused) "Play" else "Pause",
+        )
+      }
+      IconButton(onClick = { MusicPlaybackSession.next() }, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.SkipNext, contentDescription = "Next song")
+      }
+      IconButton(onClick = { MusicPlaybackSession.stop() }, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.Close, contentDescription = "Close music player")
       }
     }
   }

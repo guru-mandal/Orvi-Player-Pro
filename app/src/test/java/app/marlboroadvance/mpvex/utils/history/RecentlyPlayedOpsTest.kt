@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.utils.history
 
+import app.marlboroadvance.mpvex.database.entities.RecentlyPlayedEntity
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,6 +14,16 @@ class RecentlyPlayedOpsTest {
     assertTrue(RecentlyPlayedOps.isAudioEntry("/storage/emulated/0/Download/track.FLAC", "track", "normal"))
     assertTrue(RecentlyPlayedOps.isAudioEntry("https://cdn.example.com/song.m4a?token=1", "song", "normal"))
     assertTrue(RecentlyPlayedOps.isAudioEntry("content://downloads/123", "song.opus", "playlist"))
+  }
+
+  @Test
+  fun continueWatchingRejectsAudioEvenWithOldAlbumArtDimensions() {
+    assertFalse(RecentlyPlayedOps.isVideoEntry(RecentlyPlayedEntity(filePath = "content://downloads/123",
+      fileName = "Track", videoTitle = "Song", timestamp = 1, launchSource = "audio_library", width = 500, height = 500)))
+    assertFalse(RecentlyPlayedOps.isVideoEntry(RecentlyPlayedEntity(filePath = "content://downloads/123",
+      fileName = "Unknown", timestamp = 1)))
+    assertTrue(RecentlyPlayedOps.isVideoEntry(RecentlyPlayedEntity(filePath = "/movies/demo.mp4",
+      fileName = "Clip", timestamp = 1)))
   }
 
   @Test

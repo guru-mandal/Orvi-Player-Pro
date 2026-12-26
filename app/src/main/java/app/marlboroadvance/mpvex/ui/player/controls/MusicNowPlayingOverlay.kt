@@ -1,6 +1,8 @@
 package app.marlboroadvance.mpvex.ui.player.controls
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size as AndroidSize
@@ -23,6 +25,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -35,6 +39,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +52,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -106,16 +113,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import android.widget.Toast
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -123,6 +135,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -224,11 +242,40 @@ fun MusicNowPlayingOverlay(
   var showInfoDialog by remember { mutableStateOf(false) }
   var showLyricsSheet by remember { mutableStateOf(false) }
   var showQueueSheet by remember { mutableStateOf(false) }
-  var lyricsLines by remember(mediaPath) { mutableStateOf<List<app.marlboroadvance.mpvex.utils.media.LrcLine>>(emptyList()) }
+  var lyricsLines by remember(artworkSource) { mutableStateOf<List<app.marlboroadvance.mpvex.utils.media.LrcLine>>(emptyList()) }
+  var plainLyrics by remember(artworkSource) { mutableStateOf<String?>(null) }
+  val lyricsScope = rememberCoroutineScope()
+  val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) lyricsScope.launch {
+      val text = withContext(Dispatchers.IO) {
+        runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+          val buffer = CharArray(200_000)
+          val count = reader.read(buffer)
+          if (count > 0) String(buffer, 0, count) else ""
+        } }.getOrNull()
+      }
+      if (!text.isNullOrBlank()) {
+        lyricsLines = app.marlboroadvance.mpvex.utils.media.LrcParser.parse(text)
+        plainLyrics = text.takeIf { lyricsLines.isEmpty() }
+      }
+    }
+  }
 
-  LaunchedEffect(mediaPath) {
+  LaunchedEffect(artworkSource, mediaTitle) {
+    val localPath = activity?.musicLocalPath
     lyricsLines = withContext(Dispatchers.IO) {
-      app.marlboroadvance.mpvex.utils.media.LrcParser.loadForMedia(mediaPath)
+      app.marlboroadvance.mpvex.utils.media.LrcParser.loadForMedia(context, artworkSource, localPath)
+    }
+    if (lyricsLines.isEmpty()) {
+      delay(300)
+      val embedded = withContext(Dispatchers.IO) {
+        listOf("metadata/by-key/lyrics", "metadata/by-key/unsyncedlyrics", "metadata/lyrics")
+          .firstNotNullOfOrNull { key -> runCatching { MPVLib.getPropertyString(key) }.getOrNull()?.takeIf { it.isNotBlank() } }
+      }
+      if (!embedded.isNullOrBlank()) {
+        lyricsLines = app.marlboroadvance.mpvex.utils.media.LrcParser.parse(embedded)
+        plainLyrics = embedded.takeIf { lyricsLines.isEmpty() }
+      }
     }
   }
 
@@ -238,8 +285,9 @@ fun MusicNowPlayingOverlay(
     if (!isScrubbing) scrubPosition = position
   }
 
-  val trackKey = mediaPath ?: mediaTitle
-  val isFavorite = trackKey in favorites
+  val trackKey = activity?.musicItemKey ?: artworkSource ?: mediaTitle
+  val favoriteKeys = listOfNotNull(trackKey, artworkSource, activity?.musicLocalPath).toSet()
+  val isFavorite = favoriteKeys.any { it in favorites }
 
   LaunchedEffect(artworkSource) {
     val source = artworkSource?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
@@ -299,6 +347,18 @@ fun MusicNowPlayingOverlay(
   }
 
   val art = metadata.artwork
+  // Share the independently decoded cover with the media notification as well.
+  LaunchedEffect(artworkSource, art) {
+    if (art != null) activity?.updateMusicNotificationArtwork(artworkSource, art)
+  }
+  val artworkBitmap = remember(art) { art?.asImageBitmap() }
+  // A tiny artwork-derived ambient layer smoothly extends the cover beyond its own edges.
+  // The original full-resolution cover remains separate and uncropped.
+  val ambientArtwork = remember(art) {
+    art?.let { bitmap ->
+      Bitmap.createScaledBitmap(bitmap, 12, 12, true).asImageBitmap()
+    }
+  }
   val rawTheme = remember(art) { extractMusicTheme(art) }
   val themeSpec = tween<Color>(durationMillis = 650)
   val bgTop by animateColorAsState(rawTheme.bgTop, animationSpec = themeSpec, label = "music_bg_top")
@@ -313,9 +373,54 @@ fun MusicNowPlayingOverlay(
     cleanAudioDisplayTitle(mediaTitle)
   }
 
+  // Pull down from the top of Now Playing to reuse the normal in-app minimize route.
+  // Horizontal seeking and scrolling on compact displays keep their own gestures.
+  val playerScrollState = rememberScrollState()
+  val latestMinimize by rememberUpdatedState(onBackPress)
+  val dismissThreshold = with(LocalDensity.current) { 100.dp.toPx() }
+  var pullOffset by remember { mutableFloatStateOf(0f) }
+  var pullingPlayer by remember { mutableStateOf(false) }
+  val playerPull = remember(playerScrollState, dismissThreshold) {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (pullOffset <= 0f && (available.y <= 0f || playerScrollState.value > 0)) return Offset.Zero
+        val old = pullOffset
+        pullOffset = (old + available.y).coerceIn(0f, dismissThreshold * 2f)
+        pullingPlayer = true
+        return Offset(0f, pullOffset - old)
+      }
+
+      override suspend fun onPreFling(available: Velocity): Velocity {
+        if (pullOffset <= 0f) {
+          pullingPlayer = false
+          return Velocity.Zero
+        }
+        val shouldMinimize = pullOffset >= dismissThreshold
+        pullingPlayer = false
+        pullOffset = 0f
+        if (shouldMinimize) latestMinimize()
+        return Velocity(0f, available.y) // The pull is dismissed instead of scrolling/flinging.
+      }
+
+      override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        pullingPlayer = false
+        pullOffset = 0f
+        return Velocity.Zero
+      }
+    }
+  }
+  val animatedPullOffset by animateFloatAsState(
+    targetValue = pullOffset,
+    animationSpec = if (pullingPlayer) snap() else tween(180),
+    label = "music_pull_to_minimize",
+  )
+
   BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
+      .graphicsLayer { translationY = animatedPullOffset }
+      .nestedScroll(playerPull)
       .background(
         Brush.verticalGradient(
           0f to bgTop,
@@ -324,50 +429,41 @@ fun MusicNowPlayingOverlay(
         ),
       ),
   ) {
-    val artworkHeight = (maxHeight * 0.38f).coerceIn(140.dp, 420.dp)
-    if (art != null) {
-      // Seamless full-bleed top album artwork that melts softly into the album-tinted theme.
-      val heroHeight = (maxHeight * 0.57f).coerceAtLeast(320.dp)
-      Box(
+    val artworkHeight = (maxHeight * 0.40f).coerceIn(140.dp, 430.dp)
+    val artworkWidth = maxWidth
+    if (ambientArtwork != null) {
+      Image(
+        bitmap = ambientArtwork,
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
         modifier = Modifier
-          .fillMaxWidth()
-          .height(heroHeight)
-          .align(Alignment.TopCenter),
-      ) {
-        Image(
-          bitmap = art.asImageBitmap(),
-          contentDescription = "Album artwork",
-          contentScale = ContentScale.Crop,
-          alignment = Alignment.TopCenter,
-          modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-          Modifier
-            .fillMaxSize()
-            .background(
-              Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.38f),
-                0.18f to Color.Transparent,
-                0.48f to Color.Transparent,
-                0.72f to bgTop.copy(alpha = 0.58f),
-                0.90f to bgTop.copy(alpha = 0.94f),
-                1f to bgTop,
-              ),
+          .fillMaxSize()
+          .blur(40.dp),
+      )
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(
+            Brush.verticalGradient(
+              0f to bgTop.copy(alpha = 0.52f),
+              0.32f to bgTop.copy(alpha = 0.56f),
+              0.56f to bgTop.copy(alpha = 0.90f),
+              0.78f to bgBottom,
+              1f to bgBottom,
             ),
-        )
-      }
+          ),
+      )
     }
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
         .navigationBarsPadding()
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(playerScrollState)
         .padding(horizontal = 22.dp, vertical = 14.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Clean minimalist frosted top bar (no clock/battery over artwork)
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -466,14 +562,49 @@ fun MusicNowPlayingOverlay(
         }
       }
 
-      // Artwork breathing space (shows fallback frosted disc card when no cover art exists)
-      Box(
+      // Fit the entire cover into its natural aspect ratio and feather just its edges
+      // into the artwork-derived background, rather than zooming it or showing a hard card.
+      BoxWithConstraints(
         modifier = Modifier
-          .fillMaxWidth()
+          .requiredWidth(artworkWidth)
           .height(artworkHeight),
         contentAlignment = Alignment.Center,
       ) {
-        if (art == null) {
+        if (art != null && artworkBitmap != null) {
+          val aspect = art.width.toFloat() / art.height.coerceAtLeast(1)
+          val fittedWidth = minOf(maxWidth, maxHeight * aspect)
+          val fittedHeight = minOf(maxHeight, maxWidth / aspect)
+          Image(
+            bitmap = artworkBitmap,
+            contentDescription = "Album artwork",
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.Center,
+            modifier = Modifier
+              .size(fittedWidth, fittedHeight)
+              .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+              .drawWithContent {
+                drawContent()
+                drawRect(
+                  brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.055f to Color.White,
+                    0.945f to Color.White,
+                    1f to Color.Transparent,
+                  ),
+                  blendMode = BlendMode.DstIn,
+                )
+                drawRect(
+                  brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.045f to Color.White,
+                    0.88f to Color.White,
+                    1f to Color.Transparent,
+                  ),
+                  blendMode = BlendMode.DstIn,
+                )
+              },
+          )
+        } else {
           Surface(
             modifier = Modifier.size(210.dp),
             shape = RoundedCornerShape(32.dp),
@@ -545,7 +676,7 @@ fun MusicNowPlayingOverlay(
             .clip(CircleShape)
             .clickable {
               val updated = favorites.toMutableSet()
-              if (isFavorite) updated.remove(trackKey) else updated.add(trackKey)
+              if (isFavorite) updated.removeAll(favoriteKeys) else updated.add(trackKey)
               audioPreferences.favoriteTracks.set(updated)
             },
           shape = CircleShape,
@@ -823,7 +954,7 @@ fun MusicNowPlayingOverlay(
         )
         MusicMenuItem(
           icon = Icons.Filled.Headset,
-          title = "Play in background",
+          title = "Minimize player",
           accentColor = accentColor,
           mutedColor = mutedColor,
           onClick = {
@@ -1014,12 +1145,17 @@ fun MusicNowPlayingOverlay(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-          text = if (lyricsLines.isNotEmpty()) "Tap any line to jump" else "No matching .lrc file found",
+          text = if (lyricsLines.isNotEmpty()) "Tap any line to jump" else if (plainLyrics != null) "Embedded / imported lyrics" else "No matching lyrics found",
           style = MaterialTheme.typography.bodySmall,
           color = Color.White.copy(alpha = 0.65f),
         )
         Spacer(modifier = Modifier.height(12.dp))
-        if (lyricsLines.isEmpty()) {
+        TextButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }) { Text("Import LRC / text", color = accentColor) }
+        if (lyricsLines.isEmpty() && plainLyrics != null) {
+          Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Text(plainLyrics.orEmpty(), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+          }
+        } else if (lyricsLines.isEmpty()) {
           Box(
             modifier = Modifier
               .fillMaxWidth()
@@ -1069,6 +1205,44 @@ fun MusicNowPlayingOverlay(
       viewModel.getPlaylistData().orEmpty()
     }
     val queueListState = rememberLazyListState()
+    var dragSource by remember(mediaPath, mediaTitle, queueRefreshKey) { mutableIntStateOf(-1) }
+    var dragTarget by remember(mediaPath, mediaTitle, queueRefreshKey) { mutableIntStateOf(-1) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var dragGrabOffset by remember { mutableFloatStateOf(0f) }
+    val edgeScrollPx = with(LocalDensity.current) { 52.dp.toPx() }
+    val reorderQueue by rememberUpdatedState<(Int, Int) -> Unit> { from, to ->
+      if (from != to && from in queueItems.indices && to in queueItems.indices) {
+        // Manual queue order takes precedence over random shuffle order.
+        if (viewModel.shuffleEnabled.value) {
+          viewModel.toggleShuffle()
+          Toast.makeText(context, "Shuffle off · Manual queue order", Toast.LENGTH_SHORT).show()
+        }
+        viewModel.movePlaylistItem(queueItems[from].index, queueItems[to].index)
+        queueRefreshKey++
+      }
+    }
+    fun updateDragTarget() {
+      val visible = queueListState.layoutInfo.visibleItemsInfo
+      dragTarget = visible.minByOrNull {
+        kotlin.math.abs(dragY - (it.offset + it.size / 2f))
+      }?.index ?: dragTarget
+    }
+    LaunchedEffect(dragSource) {
+      if (dragSource < 0) return@LaunchedEffect
+      while (isActive) {
+        val info = queueListState.layoutInfo
+        val scroll = when {
+          dragY < info.viewportStartOffset + edgeScrollPx -> -edgeScrollPx / 7f
+          dragY > info.viewportEndOffset - edgeScrollPx -> edgeScrollPx / 7f
+          else -> 0f
+        }
+        if (scroll != 0f) {
+          queueListState.scrollBy(scroll)
+          updateDragTarget()
+        }
+        delay(16)
+      }
+    }
     LaunchedEffect(mediaPath, mediaTitle) {
       val currentIdx = queueItems.indexOfFirst { it.isPlaying }
       if (currentIdx >= 0) {
@@ -1104,7 +1278,7 @@ fun MusicNowPlayingOverlay(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-              text = if (queueItems.isNotEmpty()) "${queueItems.size} tracks" else "Single track playing",
+              text = if (queueItems.isNotEmpty()) "${queueItems.size} tracks · Hold & drag to reorder" else "Single track playing",
               style = MaterialTheme.typography.bodySmall,
               color = Color.White.copy(alpha = 0.65f),
               modifier = Modifier.padding(horizontal = 4.dp),
@@ -1158,16 +1332,65 @@ fun MusicNowPlayingOverlay(
         } else {
           LazyColumn(
             state = queueListState,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+              .weight(1f)
+              .pointerInput(mediaPath, mediaTitle, queueRefreshKey) {
+                detectDragGesturesAfterLongPress(
+                  onDragStart = { point ->
+                    val row = queueListState.layoutInfo.visibleItemsInfo.firstOrNull {
+                      point.y >= it.offset && point.y < it.offset + it.size
+                    }
+                    if (row != null) {
+                      dragSource = row.index
+                      dragTarget = row.index
+                      dragY = point.y
+                      dragGrabOffset = point.y - row.offset
+                    }
+                  },
+                  onDrag = { change, amount ->
+                    if (dragSource >= 0) {
+                      change.consume()
+                      dragY += amount.y
+                      updateDragTarget()
+                    }
+                  },
+                  onDragEnd = {
+                    val from = dragSource
+                    val to = dragTarget
+                    dragSource = -1
+                    dragTarget = -1
+                    reorderQueue(from, to)
+                  },
+                  onDragCancel = {
+                    dragSource = -1
+                    dragTarget = -1
+                  },
+                )
+              },
             verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             itemsIndexed(queueItems, key = { idx, item -> "${item.uri}_$idx" }) { listPos, item ->
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
+                  .zIndex(if (listPos == dragSource) 1f else 0f)
+                  .graphicsLayer {
+                    if (listPos == dragSource) {
+                      val rowOffset = queueListState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == listPos }?.offset
+                      translationY = if (rowOffset != null) dragY - dragGrabOffset - rowOffset else 0f
+                    } else {
+                      translationY = 0f
+                    }
+                  }
                   .clip(RoundedCornerShape(12.dp))
                   .background(
-                    if (item.isPlaying) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                    when {
+                      listPos == dragSource -> surfaceColor
+                      dragSource >= 0 && listPos == dragTarget -> accentColor.copy(alpha = 0.25f)
+                      item.isPlaying -> Color.White.copy(alpha = 0.14f)
+                      else -> Color.Transparent
+                    },
                   )
                   .clickable {
                     viewModel.playPlaylistItem(item.index)
@@ -1202,8 +1425,7 @@ fun MusicNowPlayingOverlay(
                 if (listPos > 0) {
                   IconButton(
                     onClick = {
-                      viewModel.movePlaylistItem(item.index, item.index - 1)
-                      queueRefreshKey++
+                      reorderQueue(listPos, listPos - 1)
                     },
                     modifier = Modifier.size(32.dp),
                   ) {
@@ -1218,8 +1440,7 @@ fun MusicNowPlayingOverlay(
                 if (listPos < queueItems.lastIndex) {
                   IconButton(
                     onClick = {
-                      viewModel.movePlaylistItem(item.index, item.index + 1)
-                      queueRefreshKey++
+                      reorderQueue(listPos, listPos + 1)
                     },
                     modifier = Modifier.size(32.dp),
                   ) {
@@ -1814,6 +2035,9 @@ private val musicArtworkCache = object : LruCache<String, AudioMetadataInfo>(32 
 private fun isLocalArtworkSource(source: String): Boolean =
   source.startsWith("/") || source.startsWith("content://", ignoreCase = true) ||
     source.startsWith("file://", ignoreCase = true)
+
+internal fun loadSessionArtwork(context: Context, source: String): Bitmap? =
+  loadAndCacheAudioMetadata(context, source).artwork
 
 private fun loadAndCacheAudioMetadata(context: Context, source: String): AudioMetadataInfo {
   musicArtworkCache.get(source)?.let { return it }

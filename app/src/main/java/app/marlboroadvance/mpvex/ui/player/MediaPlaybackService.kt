@@ -198,25 +198,29 @@ class MediaPlaybackService :
 
             override fun onStop() {
               Log.d(TAG, "onStop called")
+              if (MusicPlaybackSession.state.value != null) MusicPlaybackSession.stop()
+              else MPVLib.setPropertyBoolean("pause", true)
               stopSelf()
             }
 
             override fun onSkipToNext() {
               Log.d(TAG, "onSkipToNext called")
+              if (MusicPlaybackSession.next()) return
               // Use precise seeking for videos shorter than 2 minutes (120 seconds) or if preference is enabled
               val duration = MPVLib.getPropertyInt("duration") ?: 0
               val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || duration < 120
               val seekMode = if (shouldUsePreciseSeeking) "relative+exact" else "relative+keyframes"
-              MPVLib.command("seek", "10", seekMode)
+              MPVLib.command("seek", "5", seekMode)
             }
 
             override fun onSkipToPrevious() {
               Log.d(TAG, "onSkipToPrevious called")
+              if (MusicPlaybackSession.previous()) return
               // Use precise seeking for videos shorter than 2 minutes (120 seconds) or if preference is enabled
               val duration = MPVLib.getPropertyInt("duration") ?: 0
               val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || duration < 120
               val seekMode = if (shouldUsePreciseSeeking) "relative+exact" else "relative+keyframes"
-              MPVLib.command("seek", "-10", seekMode)
+              MPVLib.command("seek", "-5", seekMode)
             }
 
             override fun onSeekTo(pos: Long) {
@@ -488,48 +492,11 @@ class MediaPlaybackService :
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    Log.d(TAG, "Task removed - killing playback and cleaning up service")
-    try {
-      // Kill MPV playback immediately when task is removed
-      try {
-        MPVLib.command("quit")
-        Log.d(TAG, "MPV quit command sent")
-      } catch (e: Exception) {
-        Log.e(TAG, "Error sending quit command to MPV", e)
-      }
-      
-      // Stop foreground and remove notification when task is removed
-      try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-          stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-          @Suppress("DEPRECATION")
-          stopForeground(true)
-        }
-      } catch (e: Exception) {
-        Log.e(TAG, "Error stopping foreground in onTaskRemoved", e)
-      }
-      
-      // Cancel notification explicitly
-      try {
-        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.cancel(NOTIFICATION_ID)
-      } catch (e: Exception) {
-        Log.e(TAG, "Error canceling notification in onTaskRemoved", e)
-      }
-      
-      // Clear thumbnail
-      thumbnail = null
-      
-      // Stop the service which will trigger cleanup
+    // The browser and player are separate tasks. Removing the browser must not
+    // kill the player or the entire app process, and player cleanup owns MPV.
+    if (rootIntent?.component?.className == PlayerActivity::class.java.name) {
+      Log.d(TAG, "Player task removed; stopping playback service")
       stopSelf()
-      
-      // Force kill the process to ensure everything stops
-      android.os.Process.killProcess(android.os.Process.myPid())
-    } catch (e: Exception) {
-      Log.e(TAG, "Error in onTaskRemoved", e)
-      // Force kill even if there's an error
-      android.os.Process.killProcess(android.os.Process.myPid())
     }
     super.onTaskRemoved(rootIntent)
   }

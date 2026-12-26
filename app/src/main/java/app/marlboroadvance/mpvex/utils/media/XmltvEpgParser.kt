@@ -16,7 +16,7 @@ data class EpgProgramme(
  */
 object XmltvEpgParser {
   private val programmeRegex = Regex(
-    """<programme\b[^>]*start="([^"]+)"[^>]*stop="([^"]+)"[^>]*channel="([^"]+)"[^>]*>(.*?)</programme>""",
+    """<programme\b([^>]*)>(.*?)</programme>""",
     setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
   )
   private val titleRegex = Regex(
@@ -27,10 +27,13 @@ object XmltvEpgParser {
   fun parse(xmlContent: String): List<EpgProgramme> {
     if (xmlContent.isBlank()) return emptyList()
     return programmeRegex.findAll(xmlContent).mapNotNull { match ->
-      val startMs = parseXmltvTime(match.groupValues[1]) ?: return@mapNotNull null
-      val stopMs = parseXmltvTime(match.groupValues[2]) ?: return@mapNotNull null
-      val channelId = match.groupValues[3].trim()
-      val title = titleRegex.find(match.groupValues[4])?.groupValues?.get(1)?.trim()
+      val attrs = match.groupValues[1]
+      fun attr(name: String): String? = Regex("""\b${name}\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+        .find(attrs)?.groupValues?.get(1)
+      val startMs = attr("start")?.let(::parseXmltvTime) ?: return@mapNotNull null
+      val stopMs = attr("stop")?.let(::parseXmltvTime) ?: return@mapNotNull null
+      val channelId = attr("channel").orEmpty().trim()
+      val title = titleRegex.find(match.groupValues[2])?.groupValues?.get(1)?.trim()
         ?.replace("&amp;", "&")
         ?.replace("&lt;", "<")
         ?.replace("&gt;", ">")
