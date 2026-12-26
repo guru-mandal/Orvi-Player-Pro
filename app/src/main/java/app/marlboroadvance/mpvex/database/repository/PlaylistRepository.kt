@@ -9,8 +9,24 @@ import app.marlboroadvance.mpvex.utils.media.M3UParser
 import app.marlboroadvance.mpvex.utils.media.M3UParseResult
 import app.marlboroadvance.mpvex.utils.media.M3UPlaylistItem
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
+import app.marlboroadvance.mpvex.utils.media.IptvMetadataStore
 
 class PlaylistRepository(private val playlistDao: PlaylistDao) {
+  companion object {
+    const val INDIA_LIVE_TV_URL = "https://iptv-org.github.io/iptv/countries/in.m3u"
+    const val INDIA_LIVE_TV_NAME = "Live TV India"
+    private val indiaPlaylistMutex = Mutex()
+  }
+
+  suspend fun getOrCreateIndiaLiveTv(context: Context): Result<Long> = indiaPlaylistMutex.withLock {
+    val existing = getAllPlaylists().firstOrNull { it.isM3uPlaylist && it.m3uSourceUrl == INDIA_LIVE_TV_URL }
+    if (existing != null) return@withLock Result.success(existing.id.toLong())
+    createM3UPlaylist(INDIA_LIVE_TV_URL, context.applicationContext, INDIA_LIVE_TV_NAME)
+  }
+
   // Playlist operations
   suspend fun createPlaylist(name: String): Long {
     val now = System.currentTimeMillis()
@@ -203,27 +219,25 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
   }
 
   // M3U Playlist operations
-  suspend fun createM3UPlaylist(url: String): Result<Long> {
+  suspend fun createM3UPlaylist(url: String, context: Context? = null, displayName: String? = null): Result<Long> {
     return try {
       val parseResult = M3UParser.parseFromUrl(url)
       
       when (parseResult) {
         is M3UParseResult.Success -> {
           val now = System.currentTimeMillis()
-          val playlistId = playlistDao.insertPlaylist(
-            PlaylistEntity(
-              name = parseResult.playlistName,
-              createdAt = now,
-              updatedAt = now,
-              m3uSourceUrl = url,
-              isM3uPlaylist = true
-            )
+          val playlist = PlaylistEntity(
+            name = displayName?.takeIf { it.isNotBlank() } ?: parseResult.playlistName,
+            createdAt = now,
+            updatedAt = now,
+            m3uSourceUrl = url,
+            isM3uPlaylist = true,
           )
-          
+
           // Add all items from the M3U playlist
           val items = parseResult.items.mapIndexed { index, m3uItem ->
             PlaylistItemEntity(
-              playlistId = playlistId.toInt(),
+              playlistId = 0,
               filePath = m3uItem.url,
               fileName = m3uItem.title ?: "Item ${index + 1}",
               position = index,
@@ -231,14 +245,16 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
             )
           }
           
-          playlistDao.insertPlaylistItems(items)
-          
+          val playlistId = playlistDao.insertPlaylistWithItems(playlist, items)
+          context?.let { IptvMetadataStore.saveAll(it, parseResult.items) }
           Result.success(playlistId)
         }
         is M3UParseResult.Error -> {
           Result.failure(Exception(parseResult.message, parseResult.exception))
         }
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Result.failure(e)
     }
@@ -286,7 +302,7 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
     }
   }
 
-  suspend fun refreshM3UPlaylist(playlistId: Int): Result<Unit> {
+  suspend fun refreshM3UPlaylist(playlistId: Int, context: Context? = null): Result<Unit> {
     return try {
       val playlist = getPlaylistById(playlistId)
         ?: return Result.failure(Exception("Playlist not found"))
@@ -315,6 +331,7 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
           }
           
           playlistDao.insertPlaylistItems(items)
+          context?.let { IptvMetadataStore.saveAll(it, parseResult.items) }
           updatePlaylist(playlist)
           
           Result.success(Unit)

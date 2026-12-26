@@ -121,13 +121,21 @@ object NetworkStreamingScreen : Screen {
     var showNetworkSearch by rememberSaveable { mutableStateOf(false) }
     var networkQuery by rememberSaveable { mutableStateOf("") }
     var showEpgGuide by remember { mutableStateOf(false) }
-    val iptvPlaylists = remember(allPlaylists, networkQuery) { allPlaylists.filter { it.isM3uPlaylist && it.name.contains(networkQuery, ignoreCase = true) } }
+    val indiaPlaylist = allPlaylists.firstOrNull { it.isM3uPlaylist && it.m3uSourceUrl == PlaylistRepository.INDIA_LIVE_TV_URL }
+    val showIndiaPreset = networkQuery.isBlank() || PlaylistRepository.INDIA_LIVE_TV_NAME.contains(networkQuery.trim(), ignoreCase = true) ||
+      "IPTV India free channels".contains(networkQuery.trim(), ignoreCase = true)
+    val iptvPlaylists = remember(allPlaylists, networkQuery) {
+      allPlaylists.filter {
+        it.isM3uPlaylist && it.m3uSourceUrl != PlaylistRepository.INDIA_LIVE_TV_URL && it.name.contains(networkQuery, ignoreCase = true)
+      }
+    }
     val visibleConnections = remember(connections, networkQuery) { connections.filter { it.name.contains(networkQuery, true) || it.host.contains(networkQuery, true) || it.protocol.displayName.contains(networkQuery, true) } }
     var showAddSheet by remember { mutableStateOf(false) }
     var showAddIptvDialog by remember { mutableStateOf(false) }
     var showXtreamDialog by remember { mutableStateOf(false) }
     var showStreamSettingsDialog by remember { mutableStateOf(false) }
     var isIptvBusy by remember { mutableStateOf(false) }
+    var isLoadingIndia by remember { mutableStateOf(false) }
     var isStreamChecking by remember { mutableStateOf(false) }
     var refreshingIptvId by remember { mutableStateOf<Int?>(null) }
     var editingConnection by remember { mutableStateOf<NetworkConnection?>(null) }
@@ -352,7 +360,58 @@ object NetworkStreamingScreen : Screen {
             }
           }
 
-          if (iptvPlaylists.isEmpty()) {
+          if (showIndiaPreset) {
+            item(key = "built_in_india_live_tv") {
+              val preset = indiaPlaylist
+              if (preset != null) {
+                val channelCount by playlistRepository.observePlaylistItemCount(preset.id).collectAsState(initial = 0)
+                IptvPlaylistCard(
+                  playlist = preset,
+                  channelCount = channelCount,
+                  isRefreshing = refreshingIptvId == preset.id,
+                  onClick = { backstack.add(PlaylistDetailScreen(preset.id)) },
+                  onRefresh = {
+                    coroutineScope.launch {
+                      refreshingIptvId = preset.id
+                      try {
+                        playlistRepository.refreshM3UPlaylist(preset.id, context).onSuccess {
+                          Toast.makeText(context, "Live TV India refreshed", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                          Toast.makeText(context, "Refresh failed: ${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                      } finally { refreshingIptvId = null }
+                    }
+                  },
+                  onDelete = {},
+                  modifier = Modifier.padding(bottom = 10.dp),
+                  isIndiaPreset = true,
+                )
+              } else {
+                IndiaLiveTvPresetCard(
+                  loading = isLoadingIndia,
+                  enabled = !isIptvBusy,
+                  onClick = {
+                    coroutineScope.launch {
+                      isLoadingIndia = true
+                      isIptvBusy = true
+                      try {
+                        playlistRepository.getOrCreateIndiaLiveTv(context).onSuccess { id ->
+                          backstack.add(PlaylistDetailScreen(id.toInt()))
+                        }.onFailure { err ->
+                          Toast.makeText(context, "Unable to load Live TV India. ${err.message.orEmpty()}", Toast.LENGTH_LONG).show()
+                        }
+                      } finally {
+                        isLoadingIndia = false
+                        isIptvBusy = false
+                      }
+                    }
+                  },
+                )
+              }
+            }
+          }
+
+          if (iptvPlaylists.isEmpty() && !showIndiaPreset) {
             item {
               Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -596,6 +655,40 @@ object NetworkStreamingScreen : Screen {
 }
 
 @Composable
+private fun IndiaLiveTvPresetCard(
+  loading: Boolean,
+  enabled: Boolean,
+  onClick: () -> Unit,
+) {
+  Card(
+    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable(enabled = enabled && !loading, onClick = onClick),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.size(44.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Text("🇮🇳", style = MaterialTheme.typography.headlineMedium)
+        }
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Text(PlaylistRepository.INDIA_LIVE_TV_NAME, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(if (loading) "Loading channels…" else "Free IPTV • Tap to open", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      if (loading) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+      else Icon(Icons.Filled.PlayArrow, contentDescription = "Open Live TV India", tint = MaterialTheme.colorScheme.primary)
+    }
+  }
+}
+
+@Composable
 private fun IptvPlaylistCard(
   playlist: PlaylistEntity,
   channelCount: Int,
@@ -604,6 +697,7 @@ private fun IptvPlaylistCard(
   onRefresh: () -> Unit,
   onDelete: () -> Unit,
   modifier: Modifier = Modifier,
+  isIndiaPreset: Boolean = false,
 ) {
   Card(
     modifier = modifier
@@ -626,7 +720,7 @@ private fun IptvPlaylistCard(
         modifier = Modifier.size(44.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(
+          if (isIndiaPreset) Text("🇮🇳", style = MaterialTheme.typography.headlineMedium) else Icon(
             imageVector = Icons.Filled.LiveTv,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -635,14 +729,14 @@ private fun IptvPlaylistCard(
       }
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = playlist.name,
+          text = if (isIndiaPreset) PlaylistRepository.INDIA_LIVE_TV_NAME else playlist.name,
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.SemiBold,
           maxLines = 1,
         )
         Text(
           text = "$channelCount channel${if (channelCount == 1) "" else "s"}" +
-            if (playlist.m3uSourceUrl != null) " • M3U URL" else " • Local M3U",
+            if (isIndiaPreset) " • Free IPTV" else if (playlist.m3uSourceUrl != null) " • M3U URL" else " • Local M3U",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
@@ -657,7 +751,7 @@ private fun IptvPlaylistCard(
           }
         }
       }
-      IconButton(onClick = onDelete) {
+      if (!isIndiaPreset) IconButton(onClick = onDelete) {
         Icon(Icons.Filled.Delete, contentDescription = "Delete IPTV playlist")
       }
     }

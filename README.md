@@ -40,6 +40,7 @@
 - **Lyrics** — synced sidecar/imported LRC with auto-scroll & tap-to-seek, plus embedded text when exposed by MPV
 
 ### IPTV / Live TV & Network Streaming
+- **🇮🇳 Live TV India** — built-in free IPTV preset using the user-provided public India M3U list; loads on first tap and can be refreshed. Individual channel availability varies.
 - **IPTV / Live TV in Network Tab** — add **M3U / M3U8 URLs**, import local playlist files, or connect via **Xtream Codes login** (Server URL, username & password)
 - **Channel Logos (`tvg-logo`)**, **Category Filter Chips (`group-title`)**, and **Favorite Channels** (`★ Favorites`)
 - **Live Stream Resilience** — auto-reconnect (`reconnect=1`) plus custom **HTTP `User-Agent`** and **`Referer`** headers
