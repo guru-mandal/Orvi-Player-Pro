@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -114,11 +115,15 @@ import android.widget.Toast
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -308,6 +313,14 @@ fun MusicNowPlayingOverlay(
   LaunchedEffect(artworkSource, art) {
     if (art != null) activity?.updateMusicNotificationArtwork(artworkSource, art)
   }
+  val artworkBitmap = remember(art) { art?.asImageBitmap() }
+  // A tiny artwork-derived ambient layer smoothly extends the cover beyond its own edges.
+  // The original full-resolution cover remains separate and uncropped.
+  val ambientArtwork = remember(art) {
+    art?.let { bitmap ->
+      Bitmap.createScaledBitmap(bitmap, 12, 12, true).asImageBitmap()
+    }
+  }
   val rawTheme = remember(art) { extractMusicTheme(art) }
   val themeSpec = tween<Color>(durationMillis = 650)
   val bgTop by animateColorAsState(rawTheme.bgTop, animationSpec = themeSpec, label = "music_bg_top")
@@ -334,6 +347,30 @@ fun MusicNowPlayingOverlay(
       ),
   ) {
     val artworkHeight = (maxHeight * 0.40f).coerceIn(140.dp, 430.dp)
+    val artworkWidth = maxWidth
+    if (ambientArtwork != null) {
+      Image(
+        bitmap = ambientArtwork,
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+          .fillMaxSize()
+          .blur(40.dp),
+      )
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(
+            Brush.verticalGradient(
+              0f to bgTop.copy(alpha = 0.52f),
+              0.32f to bgTop.copy(alpha = 0.56f),
+              0.56f to bgTop.copy(alpha = 0.90f),
+              0.78f to bgBottom,
+              1f to bgBottom,
+            ),
+          ),
+      )
+    }
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -443,20 +480,47 @@ fun MusicNowPlayingOverlay(
         }
       }
 
-      // Keep the entire original cover visible, regardless of its aspect ratio.
-      Box(
+      // Fit the entire cover into its natural aspect ratio and feather just its edges
+      // into the artwork-derived background, rather than zooming it or showing a hard card.
+      BoxWithConstraints(
         modifier = Modifier
-          .fillMaxWidth()
+          .requiredWidth(artworkWidth)
           .height(artworkHeight),
         contentAlignment = Alignment.Center,
       ) {
-        if (art != null) {
+        if (art != null && artworkBitmap != null) {
+          val aspect = art.width.toFloat() / art.height.coerceAtLeast(1)
+          val fittedWidth = minOf(maxWidth, maxHeight * aspect)
+          val fittedHeight = minOf(maxHeight, maxWidth / aspect)
           Image(
-            bitmap = art.asImageBitmap(),
+            bitmap = artworkBitmap,
             contentDescription = "Album artwork",
             contentScale = ContentScale.Fit,
             alignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+              .size(fittedWidth, fittedHeight)
+              .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+              .drawWithContent {
+                drawContent()
+                drawRect(
+                  brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.055f to Color.White,
+                    0.945f to Color.White,
+                    1f to Color.Transparent,
+                  ),
+                  blendMode = BlendMode.DstIn,
+                )
+                drawRect(
+                  brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.045f to Color.White,
+                    0.88f to Color.White,
+                    1f to Color.Transparent,
+                  ),
+                  blendMode = BlendMode.DstIn,
+                )
+              },
           )
         } else {
           Surface(
