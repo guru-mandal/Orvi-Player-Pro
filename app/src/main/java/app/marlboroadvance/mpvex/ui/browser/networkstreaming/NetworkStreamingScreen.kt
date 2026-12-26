@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,7 +118,11 @@ object NetworkStreamingScreen : Screen {
     val advancedPreferences = koinInject<AdvancedPreferences>()
     val playlistRepository = koinInject<PlaylistRepository>()
     val allPlaylists by playlistRepository.observeAllPlaylists().collectAsState(initial = emptyList())
-    val iptvPlaylists = remember(allPlaylists) { allPlaylists.filter { it.isM3uPlaylist } }
+    var showNetworkSearch by rememberSaveable { mutableStateOf(false) }
+    var networkQuery by rememberSaveable { mutableStateOf("") }
+    var showEpgGuide by remember { mutableStateOf(false) }
+    val iptvPlaylists = remember(allPlaylists, networkQuery) { allPlaylists.filter { it.isM3uPlaylist && it.name.contains(networkQuery, ignoreCase = true) } }
+    val visibleConnections = remember(connections, networkQuery) { connections.filter { it.name.contains(networkQuery, true) || it.host.contains(networkQuery, true) || it.protocol.displayName.contains(networkQuery, true) } }
     var showAddSheet by remember { mutableStateOf(false) }
     var showAddIptvDialog by remember { mutableStateOf(false) }
     var showXtreamDialog by remember { mutableStateOf(false) }
@@ -175,6 +180,8 @@ object NetworkStreamingScreen : Screen {
       }
     }
 
+    if (showEpgGuide) EpgGuideDialog(onDismiss = { showEpgGuide = false })
+
     Scaffold(
         topBar = {
           BrowserTopBar(
@@ -185,8 +192,7 @@ object NetworkStreamingScreen : Screen {
             onBackClick = null, // No back button for network screen (root tab)
             onCancelSelection = { },
           onSortClick = null,
-          // Search functionality disabled for production
-          onSearchClick = null,
+          onSearchClick = { showNetworkSearch = !showNetworkSearch; if (!showNetworkSearch) networkQuery = "" },
           onSettingsClick = {
             backstack.add(app.marlboroadvance.mpvex.ui.preferences.PreferencesScreen)
           },
@@ -225,6 +231,9 @@ object NetworkStreamingScreen : Screen {
           bottom = navigationBarHeight
         ),
       ) {
+          if (showNetworkSearch) item {
+            OutlinedTextField(value = networkQuery, onValueChange = { networkQuery = it }, label = { Text("Search network, playlists or saved streams") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+          }
           // Section 1: Stream Link
           item {
             var webBookmarks by remember { mutableStateOf(WebStreamHistoryStore.getAll(context)) }
@@ -240,7 +249,7 @@ object NetworkStreamingScreen : Screen {
             }
             StreamLinkSection(
               isChecking = isStreamChecking,
-              savedWebStreams = webBookmarks,
+              savedWebStreams = webBookmarks.filter { it.title.contains(networkQuery, true) || it.url.contains(networkQuery, true) },
               onPlayLink = { url ->
                 if (!isStreamChecking) {
                   isStreamChecking = true
@@ -301,6 +310,7 @@ object NetworkStreamingScreen : Screen {
                   CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                   Spacer(modifier = Modifier.width(8.dp))
                 }
+                TextButton(onClick = { showEpgGuide = true }) { Text("EPG") }
                 IconButton(onClick = { showStreamSettingsDialog = true }) {
                   Icon(Icons.Filled.Settings, contentDescription = "Stream settings")
                 }
@@ -424,7 +434,7 @@ object NetworkStreamingScreen : Screen {
           }
 
           // Show empty state or connection list
-          if (connections.isEmpty()) {
+          if (visibleConnections.isEmpty()) {
             item {
               Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -462,7 +472,7 @@ object NetworkStreamingScreen : Screen {
               }
             }
           } else {
-            items(connections, key = { it.id }) { connection ->
+            items(visibleConnections, key = { it.id }) { connection ->
               val status = connectionStatuses[connection.id]
               NetworkConnectionCard(
                 connection = connection,

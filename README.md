@@ -26,24 +26,27 @@
 - **Picture-in-Picture (PiP)** and background playback
 
 ### Music & Audio Player
-- **Music Library Tabs (`Songs`, `Artists`, `Albums`)** with real **album cover thumbnails**, Search, Sort (`Recent` / `Name` / `Duration`), Play All, Shuffle, Share & **Add to Playlist**
+- **Music Library Tabs (`Songs`, `Artists`, `Albums`, `Folders`, `Favorites`, `Recently played`, `Most played`, `Online`)** with real **album cover thumbnails**, Search, Sort (`Recent` / `Name` / `Duration`), Play All, Shuffle, Share & **Add to Playlist**
 - **Fullscreen Now Playing UI** with **seamless full-bleed album art** and **dynamic album-driven theme** that smoothly transitions colors with each track
 - **Smooth Volume Fade-In** on Play, Next & Previous (1.4s ease-out ramp, toggleable in Audio Settings)
 - **Gapless Audio Playback** (`Off` / `Auto (weak)` / `Always on`) via native MPV `gapless-audio`
 - **Read-only Auto-Cycling Badge** — alternates every 5s between live audio quality (`OPUS • 151 kbps • 48 kHz • Stereo`) and connected output device name (Bluetooth / USB / HDMI)
-- **Upgraded Playing Queue** — reorder tracks (Move Up / Down), remove items, **Clear upcoming**, and **Save Queue as Playlist**
+- **Upgraded Playing Queue** — drag to reorder, remove items, clear upcoming, save as playlist, and restore the last full queue (no 200-track Binder limit)
+- **In-app mini-player** with artwork, previous/play/pause/next, reopen and close; music continues while browsing
+- **Online audio links** — save and play authorized direct HTTP(S) audio streams (not a hosted music catalog)
 - **10-Band Custom Audio Equalizer + Preamp** and 6 presets (`Flat`, `Bass Boost`, `Vocal Boost`, `Cinema`, `Music`, `Treble Boost`)
 - **Slowed + Reverb** (`Off`, `Slowed`, `Nightcore`, live Speed/Reverb/Bass sliders & pitch lock)
 - **Sleep Timer** with quick presets, **smooth volume fade-out**, and **End of video/track** auto-pause
-- **Synced Lyrics (`.lrc`)** with auto-scroll & tap-to-seek
+- **Lyrics** — synced sidecar/imported LRC with auto-scroll & tap-to-seek, plus embedded text when exposed by MPV
+- **Clock and battery HUD** on Now Playing
 
 ### IPTV / Live TV & Network Streaming
 - **IPTV / Live TV in Network Tab** — add **M3U / M3U8 URLs**, import local playlist files, or connect via **Xtream Codes login** (Server URL, username & password)
 - **Channel Logos (`tvg-logo`)**, **Category Filter Chips (`group-title`)**, and **Favorite Channels** (`★ Favorites`)
 - **Live Stream Resilience** — auto-reconnect (`reconnect=1`) plus custom **HTTP `User-Agent`** and **`Referer`** headers
-- **XMLTV EPG Parser** utility included for schedule lookup
+- **XMLTV EPG** — import XML/XML.GZ file or XMLTV URL, search schedules, and see current programmes on channels with matching `tvg-id`
 - **Extended Playlist Formats** — `.m3u`, `.m3u8`, `.pls`, `.xspf`, and `.cue`
-- **Unified Network Browsers** — **SMB, FTP, and WebDAV** with full **24 video + 14 audio** format support
+- **Unified Network Browsers** — **SMB, FTP, and WebDAV** with full **24 video + 26 audio** format support
 - **Stream URL Protocols** — `http`, `https`, `rtmp`, `rtmps`, `rtp`, `rtsp`, `mms`, `mmst`, `mmsh`, `tcp`, `udp`
 
 ### Library, Localization, Privacy & Testing
@@ -62,7 +65,7 @@
 ## Supported Formats
 
 - **Video (24):** `mp4`, `mkv`, `avi`, `mov`, `wmv`, `flv`, `webm`, `m4v`, `3gp`, `3g2`, `mpg`, `mpeg`, `m2v`, `ogv`, `ts`, `mts`, `m2ts`, `vob`, `divx`, `xvid`, `f4v`, `rm`, `rmvb`, `asf`
-- **Audio (14):** `mp3`, `flac`, `m4a`, `aac`, `ogg`, `opus`, `wav`, `wma`, `alac`, `ape`, `dsf`, `dff`, `aiff`, `mka`
+- **Audio (26):** `mp3`, `flac`, `m4a`, `aac`, `ogg`, `opus`, `wav`, `wma`, `alac`, `ape`, `dsf`, `dff`, `aiff`, `mka`, `aif`, `aifc`, `oga`, `m4b`, `amr`, `ac3`, `eac3`, `mp2`, `caf`, `au`, `mid`, `midi` (actual decoding depends on native build)
 - **Subtitles (9):** `srt`, `ass`, `ssa`, `vtt`, `sub`, `idx`, `sup`, `smi`, `ttml`
 - **Lyrics & Playlists:** `lrc`, `m3u`, `m3u8`, `pls`, `xspf`, `cue`
 - **Fonts & Covers:** `ttf`, `otf`, `ttc`, `woff`, `woff2`, `jpg`, `jpeg`, `png`

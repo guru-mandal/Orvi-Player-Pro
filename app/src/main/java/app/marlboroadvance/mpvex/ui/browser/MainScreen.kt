@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -48,6 +51,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -424,18 +429,29 @@ private fun MiniMusicBar(session: MiniMusicState, modifier: Modifier = Modifier)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(24.dp))
+        if (session.artwork != null) {
+          Image(session.artwork.asImageBitmap(), contentDescription = "Album art", contentScale = ContentScale.Crop,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+        } else {
+          Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp))
+        }
         Text(session.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
           style = MaterialTheme.typography.titleSmall)
       }
-      IconButton(onClick = { MusicPlaybackSession.toggle() }) {
+      IconButton(onClick = { MusicPlaybackSession.previous() }, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous song")
+      }
+      IconButton(onClick = { MusicPlaybackSession.toggle() }, modifier = Modifier.size(40.dp)) {
         Icon(
           if (session.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
           contentDescription = if (session.paused) "Play" else "Pause",
         )
       }
-      IconButton(onClick = { MusicPlaybackSession.stop() }) {
+      IconButton(onClick = { MusicPlaybackSession.next() }, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.SkipNext, contentDescription = "Next song")
+      }
+      IconButton(onClick = { MusicPlaybackSession.stop() }, modifier = Modifier.size(36.dp)) {
         Icon(Icons.Filled.Close, contentDescription = "Close music player")
       }
     }

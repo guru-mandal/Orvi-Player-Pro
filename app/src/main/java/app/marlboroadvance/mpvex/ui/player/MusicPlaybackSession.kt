@@ -2,11 +2,12 @@ package app.marlboroadvance.mpvex.ui.player
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
 
-internal data class MiniMusicState(val title: String, val paused: Boolean)
+internal data class MiniMusicState(val key: String?, val title: String, val paused: Boolean, val artwork: Bitmap? = null)
 
 /** In-process link to the existing player; restoring never starts a second MPV engine. */
 internal object MusicPlaybackSession {
@@ -16,7 +17,9 @@ internal object MusicPlaybackSession {
 
   fun publish(activity: PlayerActivity, title: String, paused: Boolean) {
     owner = WeakReference(activity)
-    mutableState.value = MiniMusicState(title, paused)
+    val key = activity.musicItemKey
+    val art = mutableState.value?.takeIf { it.key == key }?.artwork
+    mutableState.value = MiniMusicState(key, title, paused, art)
   }
 
   fun clear(activity: PlayerActivity) {
@@ -34,6 +37,12 @@ internal object MusicPlaybackSession {
     })
   }
 
+  fun updateArtwork(activity: PlayerActivity, artwork: Bitmap) {
+    if (owner?.get() === activity) mutableState.value = mutableState.value?.copy(artwork = artwork)
+  }
+
+  fun next(): Boolean = owner?.get()?.skipMusicFromExternalControl(true) ?: false
+  fun previous(): Boolean = owner?.get()?.skipMusicFromExternalControl(false) ?: false
   fun toggle() { owner?.get()?.toggleMusicFromMiniPlayer() }
   fun stop() { owner?.get()?.stopMusicFromMiniPlayer() }
 }

@@ -1,6 +1,11 @@
 package app.marlboroadvance.mpvex.ui.player.controls
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size as AndroidSize
@@ -234,11 +239,53 @@ fun MusicNowPlayingOverlay(
   var showInfoDialog by remember { mutableStateOf(false) }
   var showLyricsSheet by remember { mutableStateOf(false) }
   var showQueueSheet by remember { mutableStateOf(false) }
-  var lyricsLines by remember(mediaPath) { mutableStateOf<List<app.marlboroadvance.mpvex.utils.media.LrcLine>>(emptyList()) }
+  var lyricsLines by remember(artworkSource) { mutableStateOf<List<app.marlboroadvance.mpvex.utils.media.LrcLine>>(emptyList()) }
+  var plainLyrics by remember(artworkSource) { mutableStateOf<String?>(null) }
+  val lyricsScope = rememberCoroutineScope()
+  val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) lyricsScope.launch {
+      val text = withContext(Dispatchers.IO) {
+        runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+          val buffer = CharArray(200_000)
+          val count = reader.read(buffer)
+          if (count > 0) String(buffer, 0, count) else ""
+        } }.getOrNull()
+      }
+      if (!text.isNullOrBlank()) {
+        lyricsLines = app.marlboroadvance.mpvex.utils.media.LrcParser.parse(text)
+        plainLyrics = text.takeIf { lyricsLines.isEmpty() }
+      }
+    }
+  }
 
-  LaunchedEffect(mediaPath) {
+  LaunchedEffect(artworkSource, mediaTitle) {
+    val localPath = activity?.musicLocalPath
     lyricsLines = withContext(Dispatchers.IO) {
-      app.marlboroadvance.mpvex.utils.media.LrcParser.loadForMedia(mediaPath)
+      app.marlboroadvance.mpvex.utils.media.LrcParser.loadForMedia(context, artworkSource, localPath)
+    }
+    if (lyricsLines.isEmpty()) {
+      delay(300)
+      val embedded = withContext(Dispatchers.IO) {
+        listOf("metadata/by-key/lyrics", "metadata/by-key/unsyncedlyrics", "metadata/lyrics")
+          .firstNotNullOfOrNull { key -> runCatching { MPVLib.getPropertyString(key) }.getOrNull()?.takeIf { it.isNotBlank() } }
+      }
+      if (!embedded.isNullOrBlank()) {
+        lyricsLines = app.marlboroadvance.mpvex.utils.media.LrcParser.parse(embedded)
+        plainLyrics = embedded.takeIf { lyricsLines.isEmpty() }
+      }
+    }
+  }
+
+  var hudTime by remember { mutableStateOf("") }
+  var hudBattery by remember { mutableStateOf<Int?>(null) }
+  LaunchedEffect(Unit) {
+    while (isActive) {
+      hudTime = android.text.format.DateFormat.getTimeFormat(context).format(Date())
+      val battery = runCatching { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+      val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+      val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+      hudBattery = if (level >= 0 && scale > 0) level * 100 / scale else null
+      delay(30_000)
     }
   }
 
@@ -248,8 +295,9 @@ fun MusicNowPlayingOverlay(
     if (!isScrubbing) scrubPosition = position
   }
 
-  val trackKey = mediaPath ?: mediaTitle
-  val isFavorite = trackKey in favorites
+  val trackKey = activity?.musicItemKey ?: artworkSource ?: mediaTitle
+  val favoriteKeys = listOfNotNull(trackKey, artworkSource, activity?.musicLocalPath).toSet()
+  val isFavorite = favoriteKeys.any { it in favorites }
 
   LaunchedEffect(artworkSource) {
     val source = artworkSource?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
@@ -381,7 +429,7 @@ fun MusicNowPlayingOverlay(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Clean minimalist frosted top bar (no clock/battery over artwork)
+      // Music status HUD, using the system clock and real battery reading.
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -478,6 +526,19 @@ fun MusicNowPlayingOverlay(
             }
           }
         }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = listOfNotNull(hudTime.takeIf { it.isNotBlank() }, hudBattery?.let { "Battery $it%" }).joinToString("  ·  "),
+          color = Color.White.copy(alpha = 0.82f),
+          fontSize = 11.sp,
+          modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.40f)).padding(horizontal = 9.dp, vertical = 4.dp),
+        )
       }
 
       // Fit the entire cover into its natural aspect ratio and feather just its edges
@@ -594,7 +655,7 @@ fun MusicNowPlayingOverlay(
             .clip(CircleShape)
             .clickable {
               val updated = favorites.toMutableSet()
-              if (isFavorite) updated.remove(trackKey) else updated.add(trackKey)
+              if (isFavorite) updated.removeAll(favoriteKeys) else updated.add(trackKey)
               audioPreferences.favoriteTracks.set(updated)
             },
           shape = CircleShape,
@@ -1063,12 +1124,17 @@ fun MusicNowPlayingOverlay(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-          text = if (lyricsLines.isNotEmpty()) "Tap any line to jump" else "No matching .lrc file found",
+          text = if (lyricsLines.isNotEmpty()) "Tap any line to jump" else if (plainLyrics != null) "Embedded / imported lyrics" else "No matching lyrics found",
           style = MaterialTheme.typography.bodySmall,
           color = Color.White.copy(alpha = 0.65f),
         )
         Spacer(modifier = Modifier.height(12.dp))
-        if (lyricsLines.isEmpty()) {
+        TextButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }) { Text("Import LRC / text", color = accentColor) }
+        if (lyricsLines.isEmpty() && plainLyrics != null) {
+          Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Text(plainLyrics.orEmpty(), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+          }
+        } else if (lyricsLines.isEmpty()) {
           Box(
             modifier = Modifier
               .fillMaxWidth()
@@ -1948,6 +2014,9 @@ private val musicArtworkCache = object : LruCache<String, AudioMetadataInfo>(32 
 private fun isLocalArtworkSource(source: String): Boolean =
   source.startsWith("/") || source.startsWith("content://", ignoreCase = true) ||
     source.startsWith("file://", ignoreCase = true)
+
+internal fun loadSessionArtwork(context: Context, source: String): Bitmap? =
+  loadAndCacheAudioMetadata(context, source).artwork
 
 private fun loadAndCacheAudioMetadata(context: Context, source: String): AudioMetadataInfo {
   musicArtworkCache.get(source)?.let { return it }

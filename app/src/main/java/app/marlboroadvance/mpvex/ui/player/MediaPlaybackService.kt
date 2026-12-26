@@ -198,25 +198,29 @@ class MediaPlaybackService :
 
             override fun onStop() {
               Log.d(TAG, "onStop called")
+              if (MusicPlaybackSession.state.value != null) MusicPlaybackSession.stop()
+              else MPVLib.setPropertyBoolean("pause", true)
               stopSelf()
             }
 
             override fun onSkipToNext() {
               Log.d(TAG, "onSkipToNext called")
+              if (MusicPlaybackSession.next()) return
               // Use precise seeking for videos shorter than 2 minutes (120 seconds) or if preference is enabled
               val duration = MPVLib.getPropertyInt("duration") ?: 0
               val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || duration < 120
               val seekMode = if (shouldUsePreciseSeeking) "relative+exact" else "relative+keyframes"
-              MPVLib.command("seek", "10", seekMode)
+              MPVLib.command("seek", "5", seekMode)
             }
 
             override fun onSkipToPrevious() {
               Log.d(TAG, "onSkipToPrevious called")
+              if (MusicPlaybackSession.previous()) return
               // Use precise seeking for videos shorter than 2 minutes (120 seconds) or if preference is enabled
               val duration = MPVLib.getPropertyInt("duration") ?: 0
               val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || duration < 120
               val seekMode = if (shouldUsePreciseSeeking) "relative+exact" else "relative+keyframes"
-              MPVLib.command("seek", "-10", seekMode)
+              MPVLib.command("seek", "-5", seekMode)
             }
 
             override fun onSeekTo(pos: Long) {

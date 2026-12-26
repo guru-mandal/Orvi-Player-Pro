@@ -19,7 +19,7 @@ class FileTypeUtilsTest {
 
   @Test
   fun allAudioExtensions_haveAudioMimeType() {
-    assertEquals(14, FileTypeUtils.AUDIO_EXTENSIONS.size)
+    assertEquals(26, FileTypeUtils.AUDIO_EXTENSIONS.size)
     FileTypeUtils.AUDIO_EXTENSIONS.forEach { ext ->
       assertTrue("Expected audio extension $ext", FileTypeUtils.isAudioExtension(ext))
       val mime = FileTypeUtils.getMediaMimeTypeFromExtension(ext)

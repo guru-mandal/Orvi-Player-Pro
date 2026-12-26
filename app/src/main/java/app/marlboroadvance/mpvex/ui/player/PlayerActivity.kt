@@ -170,6 +170,12 @@ class PlayerActivity :
   private var fileName by mutableStateOf("")
 
   internal val musicFileName: String get() = fileName
+  internal val musicItemKey: String?
+    get() = (playlist.getOrNull(playlistIndex)?.toString()
+      ?: extractUriFromIntent(intent)?.toString() ?: musicSourceUri)?.let(MusicLibraryStore::key)
+  internal val musicLocalPath: String?
+    get() = if (playlist.isEmpty() || playlist.getOrNull(playlistIndex) == extractUriFromIntent(intent))
+      intent.getStringExtra("file_path") else null
   // Retain the original media source rather than MPV's transient fd path.
   internal var musicSourceUri by mutableStateOf<String?>(null)
     private set
@@ -193,6 +199,8 @@ class PlayerActivity :
    * Playlist of URIs for sequential playback
    */
   internal var playlist: List<Uri> by mutableStateOf(emptyList())
+  private var musicQueueTitles: Map<String, String> = emptyMap()
+  private var musicQueueToken: String? = null
 
   /**
    * Current index in the playlist
@@ -372,6 +380,13 @@ class PlayerActivity :
     } else {
       @Suppress("DEPRECATION")
       intent.getParcelableArrayListExtra("playlist") ?: emptyList()
+    }
+
+    MusicQueueStore.resolve(this, intent.getStringExtra(MusicQueueStore.EXTRA_TOKEN))?.let { saved ->
+      playlist = saved.uris
+      playlistIndex = saved.index
+      musicQueueTitles = saved.titles
+      musicQueueToken = saved.token
     }
 
     // If playlist is empty but playlist_id is provided, load asynchronously from database
@@ -1383,6 +1398,7 @@ class PlayerActivity :
    * @return The display name/title of the file
    */
   internal fun getPlaylistItemTitle(uri: Uri): String {
+    musicQueueTitles[uri.toString()]?.let { return it }
     // Try content resolver first for content:// URIs
     getDisplayNameFromUri(uri)?.let { return it }
 
@@ -1416,6 +1432,8 @@ class PlayerActivity :
     }
     shuffledIndices = emptyList()
     shuffledPosition = 0
+    playlistTotalCount = -1
+    saveMusicQueue()
   }
 
   internal fun removePlaylistItem(index: Int) {
@@ -1428,6 +1446,8 @@ class PlayerActivity :
     }
     shuffledIndices = emptyList()
     shuffledPosition = 0
+    playlistTotalCount = -1
+    saveMusicQueue()
   }
 
   internal fun clearUpcomingPlaylist() {
@@ -1435,6 +1455,8 @@ class PlayerActivity :
     playlist = playlist.subList(0, playlistIndex + 1).toList()
     shuffledIndices = emptyList()
     shuffledPosition = 0
+    playlistTotalCount = -1
+    saveMusicQueue()
   }
 
   /**
@@ -1790,6 +1812,17 @@ class PlayerActivity :
     startBackgroundPlayback()
     if (isMusicPlayback) {
       MusicPlaybackSession.publish(this, fileName, viewModel.paused ?: false)
+      musicItemKey?.let { MusicLibraryStore.record(this, it) }
+      MediaPlaybackService.thumbnail = null
+      mediaPlaybackService?.setMediaInfo(title = fileName, artist = runCatching { MPVLib.getPropertyString("metadata/artist") }.getOrNull().orEmpty(), thumbnail = null)
+      saveMusicQueue()
+      val source = musicSourceUri
+      if (source != null) lifecycleScope.launch {
+        val artwork = withContext(Dispatchers.IO) {
+          app.marlboroadvance.mpvex.ui.player.controls.loadSessionArtwork(applicationContext, source)
+        }
+        if (artwork != null && source == musicSourceUri) updateMusicNotificationArtwork(source, artwork)
+      }
     } else {
       MusicPlaybackSession.clear(this)
     }
@@ -2430,8 +2463,11 @@ class PlayerActivity :
     setIntent(intent)
 
     // Check if this intent has playlist information
+    val savedQueue = MusicQueueStore.resolve(this, intent.getStringExtra(MusicQueueStore.EXTRA_TOKEN))
+    musicQueueTitles = savedQueue?.titles.orEmpty()
+    musicQueueToken = savedQueue?.token
     val hasPlaylistExtras = intent.hasExtra("playlist_id") ||
-      intent.hasExtra("playlist")
+      intent.hasExtra("playlist") || savedQueue != null
 
     // Load playlist from intent extras first (fast path)
     val playlistFromIntent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -2449,7 +2485,8 @@ class PlayerActivity :
       playlistIndex = intent.getIntExtra("playlist_index", 0)
       playlistWindowOffset = 0
       playlistTotalCount = -1
-      playlist = playlistFromIntent
+      playlist = savedQueue?.uris ?: playlistFromIntent
+      if (savedQueue != null) playlistIndex = savedQueue.index
     } else {
       // A real new file without playlist extras must not inherit the old music queue.
       playlistId = null
@@ -2702,6 +2739,16 @@ class PlayerActivity :
         return true
       }
 
+      KeyEvent.KEYCODE_MEDIA_NEXT -> {
+        if (!skipMusicFromExternalControl(true)) viewModel.seekTo((viewModel.pos ?: 0) + 5)
+        return true
+      }
+
+      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+        if (!skipMusicFromExternalControl(false)) viewModel.seekTo(((viewModel.pos ?: 0) - 5).coerceAtLeast(0))
+        return true
+      }
+
       KeyEvent.KEYCODE_MEDIA_REWIND -> {
         viewModel.handleLeftDoubleTap()
         return true
@@ -2765,6 +2812,14 @@ class PlayerActivity :
                 updateMediaSessionPlaybackState(isPlaying = false)
               }
 
+              override fun onSkipToNext() {
+                if (!skipMusicFromExternalControl(true)) viewModel.seekTo((viewModel.pos ?: 0) + 5)
+              }
+
+              override fun onSkipToPrevious() {
+                if (!skipMusicFromExternalControl(false)) viewModel.seekTo(((viewModel.pos ?: 0) - 5).coerceAtLeast(0))
+              }
+
               override fun onSeekTo(pos: Long) {
                 viewModel.seekTo((pos / 1000).toInt())
                 updateMediaSessionPlaybackState(isPlaying = viewModel.paused == false)
@@ -2780,6 +2835,8 @@ class PlayerActivity :
             PlaybackState.ACTION_PLAY or
               PlaybackState.ACTION_PAUSE or
               PlaybackState.ACTION_PLAY_PAUSE or
+              PlaybackState.ACTION_SKIP_TO_NEXT or
+              PlaybackState.ACTION_SKIP_TO_PREVIOUS or
               PlaybackState.ACTION_SEEK_TO,
           )
       mediaSessionInitialized = true
@@ -2876,6 +2933,7 @@ class PlayerActivity :
   internal fun updateMusicNotificationArtwork(source: String?, artwork: android.graphics.Bitmap) {
     if (!isMusicPlayback || source != musicSourceUri || isFinishing || isUserFinishing) return
     MediaPlaybackService.thumbnail = artwork
+    MusicPlaybackSession.updateArtwork(this, artwork)
     val artist = runCatching { MPVLib.getPropertyString("metadata/artist") }.getOrNull() ?: ""
     mediaPlaybackService?.setMediaInfo(title = fileName, artist = artist, thumbnail = artwork)
   }
@@ -2996,6 +3054,23 @@ class PlayerActivity :
     startActivity(Intent(this, MainActivity::class.java).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     })
+  }
+
+  private fun saveMusicQueue() {
+    if (!isMusicPlayback) return
+    val uris = playlist.ifEmpty { listOfNotNull(extractUriFromIntent(intent)) }
+    val idx = if (playlist.isEmpty()) 0 else playlistIndex
+    if (idx in uris.indices) {
+      val token = musicQueueToken ?: java.util.UUID.randomUUID().toString()
+      MusicQueueStore.save(this, uris, idx, fileName, musicQueueTitles, token)
+      musicQueueToken = token
+    }
+  }
+
+  internal fun skipMusicFromExternalControl(next: Boolean): Boolean {
+    if (!isMusicPlayback || !isReady || isFinishing || player.isExiting) return false
+    if (next) playNext() else playPrevious()
+    return true
   }
 
   internal fun toggleMusicFromMiniPlayer() {
@@ -3220,7 +3295,7 @@ class PlayerActivity :
     playlistIndex = index
 
     // Extract and set the new file name and original artwork source.
-    fileName = getFileNameFromUri(uri)
+    fileName = musicQueueTitles[uri.toString()] ?: getFileNameFromUri(uri)
     musicSourceUri = uri.toString()
     // Generate new media identifier for playback state
     mediaIdentifier = getMediaIdentifierFromUri(uri, fileName)

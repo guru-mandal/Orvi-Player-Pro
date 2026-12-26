@@ -43,6 +43,8 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -60,7 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -96,6 +98,11 @@ import app.marlboroadvance.mpvex.database.repository.PlaylistRepository
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
+import app.marlboroadvance.mpvex.ui.player.MusicQueueStore
+import app.marlboroadvance.mpvex.ui.player.MusicLibraryStore
+import app.marlboroadvance.mpvex.ui.player.MusicPlaybackSession
+import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.preference.collectAsState as collectPrefAsState
 import app.marlboroadvance.mpvex.utils.media.MediaUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,6 +133,11 @@ private enum class MusicLibraryTab(val label: String) {
   Songs("Songs"),
   Artists("Artists"),
   Albums("Albums"),
+  Folders("Folders"),
+  Favorites("Favorites"),
+  Recent("Recently played"),
+  MostPlayed("Most played"),
+  Online("Online"),
 }
 
 private data class AudioGroupItem(
@@ -146,6 +158,13 @@ object AudioListScreen : Screen {
     val scope = rememberCoroutineScope()
     val bottomPadding = LocalNavigationBarHeight.current
     val playlistRepository = koinInject<PlaylistRepository>()
+    val audioPreferences = koinInject<AudioPreferences>()
+    val favorites by audioPreferences.favoriteTracks.collectPrefAsState()
+    val history by MusicLibraryStore.stats.collectAsState()
+    val onlineLinks by MusicLibraryStore.streams.collectAsState()
+    val activeMusic by MusicPlaybackSession.state.collectAsState()
+    var savedQueue by remember { mutableStateOf(MusicQueueStore.last(context)) }
+    LaunchedEffect(Unit) { MusicLibraryStore.initialize(context) }
     val allPlaylists by playlistRepository.observeAllPlaylists().collectAsState(initial = emptyList())
     val customPlaylists = remember(allPlaylists) { allPlaylists.filter { !it.isM3uPlaylist } }
     var trackForPlaylist by remember { mutableStateOf<AudioTrackItem?>(null) }
@@ -174,6 +193,7 @@ object AudioListScreen : Screen {
         scope.launch {
           isLoading = true
           tracks = queryDeviceAudio(context)
+          savedQueue = MusicQueueStore.last(context)
           isLoading = false
         }
       }
@@ -204,16 +224,18 @@ object AudioListScreen : Screen {
       onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val visibleTracks = remember(tracks, searchQuery, sortMode, selectedGroupKey, selectedTab) {
+    val visibleTracks = remember(tracks, searchQuery, sortMode, selectedGroupKey, selectedTab, favorites, history) {
       val q = searchQuery.trim().lowercase(Locale.US)
-      val baseTracks = if (selectedGroupKey != null) {
-        when (selectedTab) {
-          MusicLibraryTab.Artists -> tracks.filter { cleanArtist(it.artist) == selectedGroupKey }
-          MusicLibraryTab.Albums -> tracks.filter { cleanAlbum(it.album) == selectedGroupKey }
-          MusicLibraryTab.Songs -> tracks
-        }
-      } else {
-        tracks
+      fun keys(track: AudioTrackItem) = listOf(track.uri.toString(), track.path).filter { it.isNotBlank() }
+      fun lastPlayed(track: AudioTrackItem) = keys(track).maxOfOrNull { history[it]?.lastPlayed ?: 0L } ?: 0L
+      fun count(track: AudioTrackItem) = keys(track).sumOf { history[it]?.count ?: 0 }
+      val baseTracks = when (selectedTab) {
+        MusicLibraryTab.Artists -> tracks.filter { selectedGroupKey == null || cleanArtist(it.artist) == selectedGroupKey }
+        MusicLibraryTab.Albums -> tracks.filter { selectedGroupKey == null || cleanAlbum(it.album) == selectedGroupKey }
+        MusicLibraryTab.Folders -> tracks.filter { selectedGroupKey == null || audioFolder(it) == selectedGroupKey }
+        MusicLibraryTab.Favorites -> tracks.filter { item -> keys(item).any { it in favorites } }
+        MusicLibraryTab.Recent, MusicLibraryTab.MostPlayed -> tracks.filter { count(it) > 0 }
+        else -> tracks
       }
       val filtered = if (q.isEmpty()) {
         baseTracks
@@ -224,10 +246,14 @@ object AudioListScreen : Screen {
             it.album.lowercase(Locale.US).contains(q)
         }
       }
-      when (sortMode) {
-        AudioSort.Title -> filtered.sortedBy { it.title.lowercase(Locale.US) }
-        AudioSort.Recent -> filtered.sortedByDescending { it.dateModified }
-        AudioSort.Duration -> filtered.sortedByDescending { it.durationMs }
+      when (selectedTab) {
+        MusicLibraryTab.Recent -> filtered.sortedByDescending { lastPlayed(it) }
+        MusicLibraryTab.MostPlayed -> filtered.sortedWith(compareByDescending<AudioTrackItem> { count(it) }.thenByDescending { lastPlayed(it) })
+        else -> when (sortMode) {
+          AudioSort.Title -> filtered.sortedBy { it.title.lowercase(Locale.US) }
+          AudioSort.Recent -> filtered.sortedByDescending { it.dateModified }
+          AudioSort.Duration -> filtered.sortedByDescending { it.durationMs }
+        }
       }
     }
 
@@ -262,6 +288,38 @@ object AudioListScreen : Screen {
         .sortedBy { it.key.lowercase(Locale.US) }
     }
 
+    val folderGroups = remember(tracks, searchQuery) {
+      tracks.groupBy(::audioFolder).map { (folder, group) ->
+        AudioGroupItem(folder, "${group.size} tracks", group)
+      }.filter { it.key.contains(searchQuery.trim(), ignoreCase = true) }.sortedBy { it.key.lowercase(Locale.US) }
+    }
+    var showOnlineDialog by remember { mutableStateOf(false) }
+    if (showOnlineDialog) {
+      var url by remember { mutableStateOf("") }
+      var name by remember { mutableStateOf("") }
+      val parsed = remember(url) { runCatching { Uri.parse(url.trim()) }.getOrNull() }
+      val valid = parsed?.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && !parsed?.host.isNullOrBlank()
+      AlertDialog(
+        onDismissRequest = { showOnlineDialog = false },
+        title = { Text("Add online audio stream") },
+        text = {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Direct audio URL") }, singleLine = true)
+            Text("Use a stream URL you are authorized to play.", style = MaterialTheme.typography.bodySmall)
+          }
+        },
+        confirmButton = {
+          TextButton(enabled = valid, onClick = {
+            MusicLibraryStore.addStream(context, name.trim().ifBlank { parsed?.host ?: "Online audio" }, url.trim())
+            showOnlineDialog = false
+            selectedTab = MusicLibraryTab.Online
+          }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = { showOnlineDialog = false }) { Text("Cancel") } },
+      )
+    }
+
     Scaffold(
       topBar = {
         TopAppBar(
@@ -284,6 +342,9 @@ object AudioListScreen : Screen {
             }
           },
           actions = {
+            IconButton(onClick = { showOnlineDialog = true }) {
+              Icon(Icons.Filled.Link, contentDescription = "Add online audio")
+            }
             if (hasPermission) {
               IconButton(
                 onClick = {
@@ -313,7 +374,39 @@ object AudioListScreen : Screen {
           .fillMaxSize()
           .padding(padding),
       ) {
-        if (!hasPermission) {
+        ScrollableTabRow(selectedTabIndex = selectedTab.ordinal, edgePadding = 12.dp) {
+          MusicLibraryTab.entries.forEach { tab ->
+            Tab(selected = selectedTab == tab, onClick = {
+              selectedTab = tab
+              selectedGroupKey = null
+            }, text = { Text(tab.label, maxLines = 1) })
+          }
+        }
+        if (selectedTab == MusicLibraryTab.Online) {
+          val visible = onlineLinks.filter { it.title.contains(searchQuery, true) || it.url.contains(searchQuery, true) }
+          LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, bottomPadding + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+              Button(onClick = { showOnlineDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Add direct audio stream") }
+            }
+            if (visible.isEmpty()) item {
+              Text("Save your own online audio links here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            itemsIndexed(visible, key = { _, item -> item.url }) { idx, item ->
+              Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                  IconButton(onClick = {
+                    MusicQueueStore.open(context, visible.map { Uri.parse(it.url) }, idx, item.title, titles = visible.associate { it.url to it.title })
+                  }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play") }
+                  Text(item.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  IconButton(onClick = { MusicLibraryStore.removeStream(context, item.url) }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Remove stream")
+                  }
+                }
+              }
+            }
+          }
+        } else if (!hasPermission) {
           Column(
             modifier = Modifier
               .fillMaxSize()
@@ -345,20 +438,6 @@ object AudioListScreen : Screen {
             }
           }
         } else {
-          // Songs / Artists / Albums tabs
-          PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
-            MusicLibraryTab.entries.forEach { tab ->
-              Tab(
-                selected = selectedTab == tab,
-                onClick = {
-                  selectedTab = tab
-                  selectedGroupKey = null
-                },
-                text = { Text(tab.label) },
-              )
-            }
-          }
-
           if (selectedGroupKey != null) {
             Row(
               modifier = Modifier
@@ -380,8 +459,14 @@ object AudioListScreen : Screen {
             }
           }
 
-          val showingGroups = selectedGroupKey == null && selectedTab != MusicLibraryTab.Songs
-          if (!showingGroups) {
+          val showingGroups = selectedGroupKey == null && selectedTab in setOf(MusicLibraryTab.Artists, MusicLibraryTab.Albums, MusicLibraryTab.Folders)
+          val restore = savedQueue
+          if (selectedTab == MusicLibraryTab.Songs && activeMusic == null && restore != null) {
+            TextButton(onClick = { MusicQueueStore.restore(context) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+              Text("Resume queue · ${restore.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+          if (!showingGroups && selectedTab !in setOf(MusicLibraryTab.Recent, MusicLibraryTab.MostPlayed)) {
             // Sort chips & quick queue controls
             Row(
               modifier = Modifier
@@ -470,8 +555,16 @@ object AudioListScreen : Screen {
               }
             }
             showingGroups -> {
-              val groups = if (selectedTab == MusicLibraryTab.Artists) artistGroups else albumGroups
-              val groupIcon = if (selectedTab == MusicLibraryTab.Artists) Icons.Filled.Person else Icons.Filled.Album
+              val groups = when (selectedTab) {
+                MusicLibraryTab.Artists -> artistGroups
+                MusicLibraryTab.Folders -> folderGroups
+                else -> albumGroups
+              }
+              val groupIcon = when (selectedTab) {
+                MusicLibraryTab.Artists -> Icons.Filled.Person
+                MusicLibraryTab.Folders -> Icons.Filled.FolderOpen
+                else -> Icons.Filled.Album
+              }
               if (groups.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                   Text(
@@ -562,7 +655,7 @@ object AudioListScreen : Screen {
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                  text = if (searchQuery.isBlank()) "No audio files found" else "No matching tracks",
+                  text = if (selectedTab == MusicLibraryTab.Favorites) "No favorite songs yet" else if (searchQuery.isBlank()) "No audio files found" else "No matching tracks",
                   style = MaterialTheme.typography.titleMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -832,6 +925,9 @@ private fun loadAudioThumbnail(context: Context, track: AudioTrackItem): Bitmap?
   }
 }
 
+private fun audioFolder(track: AudioTrackItem): String =
+  track.path.substringBeforeLast('/', "").ifBlank { "Unknown folder" }
+
 private fun cleanArtist(raw: String): String =
   raw.trim().takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) } ?: "Unknown Artist"
 
@@ -857,27 +953,7 @@ private fun launchAudioQueue(
 ) {
   if (tracks.isEmpty() || startIndex !in tracks.indices) return
   val selected = tracks[startIndex]
-  // Window queue to max 200 entries to stay well within Android Binder IPC limits
-  val maxWindow = 200
-  val windowStart = if (tracks.size > maxWindow) {
-    (startIndex - maxWindow / 2).coerceIn(0, tracks.size - maxWindow)
-  } else {
-    0
-  }
-  val windowEnd = minOf(windowStart + maxWindow, tracks.size)
-  val windowUris = ArrayList(tracks.subList(windowStart, windowEnd).map { it.uri })
-  val adjustedIndex = startIndex - windowStart
-
-  val intent = Intent(Intent.ACTION_VIEW, selected.uri).apply {
-    setClass(context, PlayerActivity::class.java)
-    putExtra("internal_launch", true)
-    putExtra("file_path", selected.path)
-    putExtra("title", selected.title)
-    putExtra("launch_source", "audio_library")
-    putParcelableArrayListExtra("playlist", windowUris)
-    putExtra("playlist_index", adjustedIndex)
-  }
-  MediaUtils.launchPlayer(context, intent)
+  MusicQueueStore.open(context, tracks.map { it.uri }, startIndex, selected.title, selected.path, tracks.associate { it.uri.toString() to it.title })
 }
 
 private suspend fun queryDeviceAudio(context: Context): List<AudioTrackItem> =
