@@ -45,6 +45,7 @@ fun PlayerSheets(
   audioTracks: ImmutableList<TrackNode>,
   onAddAudio: (Uri) -> Unit,
   onSelectAudio: (TrackNode) -> Unit,
+  isAudioMode: Boolean = false,
   // chapters sheet
   chapter: Segment?,
   chapters: ImmutableList<Segment>,
@@ -149,7 +150,8 @@ fun PlayerSheets(
         onSelect = onSelectAudio,
         onAddAudioTrack = { audioPicker.launch(arrayOf("*/*")) },
         onOpenDelayPanel = { onOpenPanel(Panels.AudioDelay) },
-        onDismissRequest,
+        onDismissRequest = onDismissRequest,
+        isAudioMode = isAudioMode,
       )
     }
 

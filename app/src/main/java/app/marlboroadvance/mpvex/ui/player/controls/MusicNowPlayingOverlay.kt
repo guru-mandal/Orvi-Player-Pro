@@ -1,12 +1,7 @@
 package app.marlboroadvance.mpvex.ui.player.controls
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import android.provider.MediaStore
-import android.text.format.DateFormat
 import android.util.LruCache
 import android.util.Size as AndroidSize
 import android.graphics.Bitmap
@@ -64,8 +59,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -316,21 +309,25 @@ fun MusicNowPlayingOverlay(
   val onAccentColor by animateColorAsState(rawTheme.onAccent, animationSpec = themeSpec, label = "music_on_accent")
   val mutedColor by animateColorAsState(rawTheme.muted, animationSpec = themeSpec, label = "music_muted")
 
+  val displayTitle = remember(mediaTitle) {
+    cleanAudioDisplayTitle(mediaTitle)
+  }
+
   BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
       .background(
         Brush.verticalGradient(
           0f to bgTop,
-          0.56f to bgTop,
+          0.52f to bgTop,
           1f to bgBottom,
         ),
       ),
   ) {
-    val artworkHeight = (maxHeight * 0.36f).coerceIn(120.dp, 420.dp)
+    val artworkHeight = (maxHeight * 0.38f).coerceIn(140.dp, 420.dp)
     if (art != null) {
-      // Seamless full-bleed top album artwork that melts into the album-tinted background.
-      val heroHeight = (maxHeight * 0.58f).coerceAtLeast(320.dp)
+      // Seamless full-bleed top album artwork that melts softly into the album-tinted theme.
+      val heroHeight = (maxHeight * 0.57f).coerceAtLeast(320.dp)
       Box(
         modifier = Modifier
           .fillMaxWidth()
@@ -349,11 +346,11 @@ fun MusicNowPlayingOverlay(
             .fillMaxSize()
             .background(
               Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.24f),
-                0.15f to Color.Transparent,
-                0.52f to Color.Transparent,
-                0.76f to bgTop.copy(alpha = 0.65f),
-                0.92f to bgTop.copy(alpha = 0.95f),
+                0f to Color.Black.copy(alpha = 0.38f),
+                0.18f to Color.Transparent,
+                0.48f to Color.Transparent,
+                0.72f to bgTop.copy(alpha = 0.58f),
+                0.90f to bgTop.copy(alpha = 0.94f),
                 1f to bgTop,
               ),
             ),
@@ -366,116 +363,177 @@ fun MusicNowPlayingOverlay(
         .statusBarsPadding()
         .navigationBarsPadding()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 12.dp),
+        .padding(horizontal = 22.dp, vertical = 14.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Match the video player's queue position and filename pill.
+      // Clean minimalist frosted top bar (no clock/battery over artwork)
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Surface(
           onClick = onBackPress,
-          modifier = Modifier.size(44.dp),
+          modifier = Modifier.size(42.dp),
           shape = CircleShape,
-          color = Color.Black.copy(alpha = 0.45f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+          color = Color.Black.copy(alpha = 0.34f),
+          border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = "Back",
+              tint = Color.White,
+              modifier = Modifier.size(20.dp),
+            )
           }
         }
 
         Surface(
-          modifier = Modifier.weight(1f).height(44.dp)
+          modifier = Modifier
             .clip(CircleShape)
-            .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = onOpenPlaylist),
+            .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = { showQueueSheet = true }),
           shape = CircleShape,
-          color = surfaceColor.copy(alpha = 0.78f),
-          border = BorderStroke(1.dp, borderColor),
+          color = Color.Black.copy(alpha = 0.30f),
+          border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(
-              text = viewModel.getPlaylistInfo() ?: "1/1",
-              color = accentColor,
-              fontFamily = FontFamily.Monospace,
-              style = MaterialTheme.typography.bodyMedium,
-              maxLines = 1,
+              text = "NOW PLAYING",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              letterSpacing = 1.1.sp,
+              color = Color.White.copy(alpha = 0.90f),
             )
-            Text("•", color = Color.White)
-            Text(
-              text = activity?.musicFileName?.takeIf { it.isNotBlank() } ?: mediaTitle.ifBlank { "Audio Track" },
-              color = Color.White,
-              fontFamily = FontFamily.Monospace,
-              style = MaterialTheme.typography.bodyMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f),
-            )
+            viewModel.getPlaylistInfo()?.let { queuePos ->
+              Text(
+                text = "•",
+                color = Color.White.copy(alpha = 0.45f),
+                style = MaterialTheme.typography.labelSmall,
+              )
+              Text(
+                text = queuePos,
+                color = accentColor,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelSmall,
+              )
+            }
           }
         }
 
-        IconButton(onClick = onOpenAudioSheet, modifier = Modifier.size(44.dp)) {
-          Icon(Icons.Filled.GraphicEq, "Equalizer", tint = Color.White)
-        }
-        IconButton(onClick = { showMenuSheet = true }, modifier = Modifier.size(44.dp)) {
-          Icon(Icons.Filled.MoreVert, "More options", tint = Color.White)
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Surface(
+            onClick = onOpenAudioSheet,
+            modifier = Modifier.size(42.dp),
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.34f),
+            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Filled.GraphicEq,
+                contentDescription = "Equalizer",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+          }
+          Surface(
+            onClick = { showMenuSheet = true },
+            modifier = Modifier.size(42.dp),
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.34f),
+            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "More options",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+          }
         }
       }
 
-      MusicStatusHud(modifier = Modifier.align(Alignment.End).padding(top = 6.dp))
-      Spacer(modifier = Modifier.height(6.dp))
-
-      // The artwork occupies the screen itself, rather than a rounded thumbnail.
+      // Artwork breathing space (shows fallback frosted disc card when no cover art exists)
       Box(
-        modifier = Modifier.fillMaxWidth().height(artworkHeight),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(artworkHeight),
         contentAlignment = Alignment.Center,
       ) {
         if (art == null) {
-          Icon(
-            imageVector = Icons.Filled.MusicNote,
-            contentDescription = "No album artwork",
-            tint = accentColor.copy(alpha = 0.85f),
-            modifier = Modifier.size(96.dp),
-          )
+          Surface(
+            modifier = Modifier.size(210.dp),
+            shape = RoundedCornerShape(32.dp),
+            color = surfaceColor.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+            shadowElevation = 16.dp,
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Surface(
+                modifier = Modifier.size(112.dp),
+                shape = CircleShape,
+                color = accentColor.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = "No album artwork",
+                    tint = accentColor,
+                    modifier = Modifier.size(56.dp),
+                  )
+                }
+              }
+            }
+          }
         }
       }
 
-      Spacer(modifier = Modifier.height(28.dp))
+      Spacer(modifier = Modifier.height(16.dp))
 
-      // Song Title + Artist • Album + Heart Favorite button
+      // Clean Song Title (no file extension) + Artist • Album + Frosted Heart button
       Row(
         modifier = Modifier
           .fillMaxWidth()
           .widthIn(max = 500.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = mediaTitle.ifBlank { "Audio Track" },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            text = displayTitle,
+            style = MaterialTheme.typography.headlineSmall.copy(
+              fontSize = 24.sp,
+              lineHeight = 30.sp,
+            ),
+            fontWeight = FontWeight.ExtraBold,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.basicMarquee(),
           )
-          Spacer(modifier = Modifier.height(4.dp))
+          Spacer(modifier = Modifier.height(5.dp))
           val artistLine = listOfNotNull(
             metadata.artist?.takeIf { it.isNotBlank() && it != "<unknown>" },
             metadata.album?.takeIf { it.isNotBlank() && it != "<unknown>" },
-          ).joinToString(" • ").ifBlank { "Orvi Player Pro" }
+          ).joinToString(" • ").ifBlank { "Orvi Player" }
           Text(
             text = artistLine,
             style = MaterialTheme.typography.bodyMedium,
-            color = mutedColor,
+            color = mutedColor.copy(alpha = 0.92f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -483,7 +541,7 @@ fun MusicNowPlayingOverlay(
 
         Surface(
           modifier = Modifier
-            .size(44.dp)
+            .size(46.dp)
             .clip(CircleShape)
             .clickable {
               val updated = favorites.toMutableSet()
@@ -491,23 +549,26 @@ fun MusicNowPlayingOverlay(
               audioPreferences.favoriteTracks.set(updated)
             },
           shape = CircleShape,
-          color = surfaceColor,
-          border = BorderStroke(1.dp, borderColor),
+          color = if (isFavorite) Color(0xFFFB7185).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
+          border = BorderStroke(
+            width = 1.dp,
+            color = if (isFavorite) Color(0xFFFB7185).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
+          ),
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
               imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
               contentDescription = "Favorite",
               tint = if (isFavorite) Color(0xFFFB7185) else Color.White,
-              modifier = Modifier.size(21.dp),
+              modifier = Modifier.size(22.dp),
             )
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(18.dp))
+      Spacer(modifier = Modifier.height(16.dp))
 
-      // Clean Teal-Mint Seekbar + Elapsed / Remaining timers
+      // Refined Seekbar + Monospace Elapsed / Remaining Timers
       val safeDuration = duration.coerceAtLeast(1f)
       val displayPos = (if (isScrubbing) scrubPosition else position).coerceIn(0f, safeDuration)
       Column(
@@ -531,7 +592,7 @@ fun MusicNowPlayingOverlay(
           colors = SliderDefaults.colors(
             thumbColor = accentColor,
             activeTrackColor = accentColor,
-            inactiveTrackColor = borderColor,
+            inactiveTrackColor = Color.White.copy(alpha = 0.18f),
           ),
           modifier = Modifier.fillMaxWidth(),
         )
@@ -542,19 +603,21 @@ fun MusicNowPlayingOverlay(
           Text(
             text = Utils.prettyTime(displayPos.toInt(), false),
             style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
             color = mutedColor,
           )
           Text(
             text = Utils.prettyTime((displayPos - safeDuration).toInt(), true),
             style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
             color = mutedColor,
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(18.dp))
+      Spacer(modifier = Modifier.height(14.dp))
 
-      // Main Transport Controls: Shuffle · Prev · Teal Squircle Play/Pause · Next · Repeat
+      // Main Transport Controls: Shuffle · Prev · Elevated Squircle Play/Pause · Next · Repeat
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -562,12 +625,20 @@ fun MusicNowPlayingOverlay(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        IconButton(onClick = { viewModel.toggleShuffle() }) {
-          Icon(
-            imageVector = Icons.Filled.Shuffle,
-            contentDescription = "Shuffle",
-            tint = if (shuffleEnabled) accentColor else Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(24.dp),
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          IconButton(onClick = { viewModel.toggleShuffle() }) {
+            Icon(
+              imageVector = Icons.Filled.Shuffle,
+              contentDescription = "Shuffle",
+              tint = if (shuffleEnabled) accentColor else Color.White.copy(alpha = 0.72f),
+              modifier = Modifier.size(23.dp),
+            )
+          }
+          Box(
+            modifier = Modifier
+              .size(4.dp)
+              .clip(CircleShape)
+              .background(if (shuffleEnabled) accentColor else Color.Transparent),
           )
         }
         MusicTransportControls(
@@ -579,19 +650,27 @@ fun MusicNowPlayingOverlay(
           onPlayPause = { viewModel.pauseUnpause() },
           modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = { viewModel.cycleRepeatMode() }) {
-          Icon(
-            imageVector = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-            contentDescription = "Repeat",
-            tint = if (repeatMode != RepeatMode.OFF) accentColor else Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(24.dp),
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          IconButton(onClick = { viewModel.cycleRepeatMode() }) {
+            Icon(
+              imageVector = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+              contentDescription = "Repeat",
+              tint = if (repeatMode != RepeatMode.OFF) accentColor else Color.White.copy(alpha = 0.72f),
+              modifier = Modifier.size(23.dp),
+            )
+          }
+          Box(
+            modifier = Modifier
+              .size(4.dp)
+              .clip(CircleShape)
+              .background(if (repeatMode != RepeatMode.OFF) accentColor else Color.Transparent),
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(22.dp))
+      Spacer(modifier = Modifier.height(18.dp))
 
-      // Only the complete audio quality badge is visible; other functions stay in the menu.
+      // Live audio format & output device pill
       MusicQualityBadge(
         format = formatBadge,
         playing = !paused,
@@ -600,7 +679,56 @@ fun MusicNowPlayingOverlay(
         showOutput = showOutput,
       )
 
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(14.dp))
+
+      // Sleek frosted Quick-Action Dock: Queue · Lyrics · FX · Timer
+      Surface(
+        modifier = Modifier
+          .fillMaxWidth()
+          .widthIn(max = 460.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White.copy(alpha = 0.06f),
+        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+          horizontalArrangement = Arrangement.SpaceEvenly,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          MusicDockButton(
+            icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+            label = "Queue",
+            active = false,
+            accent = accentColor,
+            onClick = { showQueueSheet = true },
+          )
+          MusicDockButton(
+            icon = Icons.Outlined.Lyrics,
+            label = "Lyrics",
+            active = lyricsLines.isNotEmpty(),
+            accent = accentColor,
+            onClick = { showLyricsSheet = true },
+          )
+          MusicDockButton(
+            icon = Icons.Filled.Tune,
+            label = "FX",
+            active = slowedEnabled,
+            accent = accentColor,
+            onClick = { showSlowedDialog = true },
+          )
+          MusicDockButton(
+            icon = Icons.Outlined.Timer,
+            label = "Timer",
+            active = false,
+            accent = accentColor,
+            onClick = onOpenMoreSheet,
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(6.dp))
     }
   }
 
@@ -1130,57 +1258,47 @@ fun MusicNowPlayingOverlay(
 }
 
 
-// Same live clock and battery styling as the video player.
+// Strips common audio file extensions so song titles look crisp and clean in Now Playing.
+private val audioExtensionSuffixRegex = Regex(
+  """\.(mp3|m4a|flac|opus|ogg|wav|aac|wma|alac|mka|ape|wv|amr|aiff|aif)$""",
+  RegexOption.IGNORE_CASE,
+)
+
+private fun cleanAudioDisplayTitle(rawTitle: String): String {
+  val trimmed = rawTitle.trim()
+  if (trimmed.isEmpty()) return "Audio Track"
+  return trimmed.replace(audioExtensionSuffixRegex, "").ifBlank { trimmed }
+}
+
 @Composable
-private fun MusicStatusHud(modifier: Modifier = Modifier) {
-  val context = LocalContext.current
-  var batteryPct by remember { mutableStateOf(-1) }
-  var isCharging by remember { mutableStateOf(false) }
-  var clockText by remember { mutableStateOf(DateFormat.getTimeFormat(context).format(Date())) }
-  DisposableEffect(context) {
-    val receiver = object : BroadcastReceiver() {
-      override fun onReceive(context: Context?, intent: Intent?) {
-        if (intent == null) return
-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-        if (level >= 0 && scale > 0) batteryPct = (level * 100 / scale).coerceIn(0, 100)
-        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-          status == BatteryManager.BATTERY_STATUS_FULL
-      }
-    }
-    context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-    onDispose { runCatching { context.unregisterReceiver(receiver) } }
-  }
-  LaunchedEffect(context) {
-    while (isActive) {
-      clockText = DateFormat.getTimeFormat(context).format(Date())
-      delay(15_000L)
-    }
-  }
-  Surface(
-    modifier = modifier,
-    shape = RoundedCornerShape(12.dp),
-    color = Color.Black.copy(alpha = 0.55f),
-    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+private fun MusicDockButton(
+  icon: ImageVector,
+  label: String,
+  active: Boolean,
+  accent: Color,
+  onClick: () -> Unit,
+) {
+  Column(
+    modifier = Modifier
+      .clip(RoundedCornerShape(14.dp))
+      .clickable(onClick = onClick)
+      .padding(horizontal = 12.dp, vertical = 7.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(3.dp),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Text(clockText, style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold, color = Color.White)
-      if (batteryPct in 0..100) {
-        Icon(
-          imageVector = if (isCharging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd,
-          contentDescription = if (isCharging) "Charging" else "Battery",
-          tint = if (batteryPct <= 15 && !isCharging) Color(0xFFF87171) else Color.White,
-          modifier = Modifier.size(14.dp),
-        )
-        Text("$batteryPct%", style = MaterialTheme.typography.labelSmall, color = Color.White)
-      }
-    }
+    Icon(
+      imageVector = icon,
+      contentDescription = label,
+      tint = if (active) accent else Color.White.copy(alpha = 0.82f),
+      modifier = Modifier.size(20.dp),
+    )
+    Text(
+      text = label,
+      fontSize = 10.sp,
+      fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+      color = if (active) accent else Color.White.copy(alpha = 0.68f),
+      maxLines = 1,
+    )
   }
 }
 
@@ -1281,11 +1399,12 @@ private fun MusicTransportControls(
       Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
         Surface(
           modifier = Modifier.transportMotion(play)
-            .size(72.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .size(74.dp)
+            .clip(RoundedCornerShape(24.dp))
             .clickable(enabled = play.alpha > .6f, onClick = onPlayPause),
-          shape = RoundedCornerShape(22.dp),
+          shape = RoundedCornerShape(24.dp),
           color = accentColor,
+          shadowElevation = 10.dp,
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(

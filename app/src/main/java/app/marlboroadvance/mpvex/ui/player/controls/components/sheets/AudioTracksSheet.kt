@@ -55,6 +55,7 @@ fun AudioTracksSheet(
   onOpenDelayPanel: () -> Unit,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
+  isAudioMode: Boolean = false,
 ) {
   val audioPreferences = koinInject<AudioPreferences>()
   val audioChannels by audioPreferences.audioChannels.collectAsState()
@@ -65,15 +66,35 @@ fun AudioTracksSheet(
     tracks,
     onDismissRequest = onDismissRequest,
     header = {
-      AddTrackRow(
-        stringResource(R.string.player_sheets_add_ext_audio),
-        onAddAudioTrack,
-        actions = {
-          IconButton(onClick = onOpenDelayPanel) {
-            Icon(Icons.Default.MoreTime, null)
-          }
-        },
-      )
+      if (isAudioMode) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+              horizontal = MaterialTheme.spacing.medium,
+              vertical = MaterialTheme.spacing.smaller,
+            ),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = "Audio & Equalizer",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+        }
+      } else {
+        AddTrackRow(
+          stringResource(R.string.player_sheets_add_ext_audio),
+          onAddAudioTrack,
+          actions = {
+            IconButton(onClick = onOpenDelayPanel) {
+              Icon(Icons.Default.MoreTime, null)
+            }
+          },
+        )
+      }
     },
     track = {
       AudioTrackRow(

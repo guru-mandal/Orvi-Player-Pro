@@ -1488,6 +1488,12 @@ fun PlayerControls(
     val subtitlesPreferences = koinInject<SubtitlesPreferences>()
     var isSubtitleAdjustMode by remember { mutableStateOf(false) }
 
+    val sheetHostActivity = LocalContext.current as? PlayerActivity
+    val sheetMediaPath by MPVLib.propString["path"].collectAsState()
+    val sheetRawTitle by MPVLib.propString["media-title"].collectAsState()
+    val isAudioModeForSheets = sheetHostActivity?.isMusicPlayback == true ||
+      PlaybackPolicy.isMusic(null, null, sheetMediaPath, sheetRawTitle)
+
     PlayerSheets(
       viewModel = viewModel,
       sheetShown = sheetShown,
@@ -1498,6 +1504,7 @@ fun PlayerControls(
       onRemoveSubtitle = viewModel::removeSubtitle,
       audioTracks = audioTracks.toImmutableList(),
       onAddAudio = viewModel::addAudio,
+      isAudioMode = isAudioModeForSheets,
       onSelectAudio = {
         if (MPVLib.getPropertyInt("aid") == it.id) {
           MPVLib.setPropertyBoolean("aid", false)
