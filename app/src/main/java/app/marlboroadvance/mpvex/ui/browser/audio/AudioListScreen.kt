@@ -17,6 +17,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +85,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -290,6 +299,32 @@ object AudioListScreen : Screen {
         AudioGroupItem(folder, "${group.size} tracks", group)
       }.filter { it.key.contains(searchQuery.trim(), ignoreCase = true) }.sortedBy { it.key.lowercase(Locale.US) }
     }
+    var musicTabsVisible by remember { mutableStateOf(true) }
+    val tabScrollThreshold = with(LocalDensity.current) { 16.dp.toPx() }
+    val tabScrollConnection = remember(tabScrollThreshold) {
+      object : NestedScrollConnection {
+        private var accumulated = 0f
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+          if (source != NestedScrollSource.UserInput) return Offset.Zero
+          // Hide only on real list movement; reveal on downward drag even at the top.
+          val delta = if (consumed.y != 0f) consumed.y else available.y.coerceAtLeast(0f)
+          if (delta == 0f) return Offset.Zero
+          if (accumulated * delta < 0f) accumulated = 0f
+          accumulated += delta
+          if (accumulated <= -tabScrollThreshold) {
+            musicTabsVisible = false
+            accumulated = 0f
+          } else if (accumulated >= tabScrollThreshold) {
+            musicTabsVisible = true
+            accumulated = 0f
+          }
+          return Offset.Zero
+        }
+      }
+    }
+    LaunchedEffect(selectedTab, selectedGroupKey, searchQuery, hasPermission) { musicTabsVisible = true }
+
     Scaffold(
       topBar = {
         TopAppBar(
@@ -339,14 +374,21 @@ object AudioListScreen : Screen {
       Column(
         modifier = Modifier
           .fillMaxSize()
-          .padding(padding),
+          .padding(padding)
+          .nestedScroll(tabScrollConnection),
       ) {
-        ScrollableTabRow(selectedTabIndex = selectedTab.ordinal, edgePadding = 12.dp) {
-          MusicLibraryTab.entries.forEach { tab ->
-            Tab(selected = selectedTab == tab, onClick = {
-              selectedTab = tab
-              selectedGroupKey = null
-            }, text = { Text(tab.label, maxLines = 1) })
+        AnimatedVisibility(
+          visible = musicTabsVisible,
+          enter = expandVertically(animationSpec = tween(180)),
+          exit = shrinkVertically(animationSpec = tween(180)),
+        ) {
+          ScrollableTabRow(selectedTabIndex = selectedTab.ordinal, edgePadding = 12.dp) {
+            MusicLibraryTab.entries.forEach { tab ->
+              Tab(selected = selectedTab == tab, onClick = {
+                selectedTab = tab
+                selectedGroupKey = null
+              }, text = { Text(tab.label, maxLines = 1) })
+            }
           }
         }
         if (!hasPermission) {

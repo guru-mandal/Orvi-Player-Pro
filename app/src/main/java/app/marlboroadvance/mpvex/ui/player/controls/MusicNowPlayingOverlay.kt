@@ -25,6 +25,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -134,6 +136,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -367,9 +373,54 @@ fun MusicNowPlayingOverlay(
     cleanAudioDisplayTitle(mediaTitle)
   }
 
+  // Pull down from the top of Now Playing to reuse the normal in-app minimize route.
+  // Horizontal seeking and scrolling on compact displays keep their own gestures.
+  val playerScrollState = rememberScrollState()
+  val latestMinimize by rememberUpdatedState(onBackPress)
+  val dismissThreshold = with(LocalDensity.current) { 100.dp.toPx() }
+  var pullOffset by remember { mutableFloatStateOf(0f) }
+  var pullingPlayer by remember { mutableStateOf(false) }
+  val playerPull = remember(playerScrollState, dismissThreshold) {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (pullOffset <= 0f && (available.y <= 0f || playerScrollState.value > 0)) return Offset.Zero
+        val old = pullOffset
+        pullOffset = (old + available.y).coerceIn(0f, dismissThreshold * 2f)
+        pullingPlayer = true
+        return Offset(0f, pullOffset - old)
+      }
+
+      override suspend fun onPreFling(available: Velocity): Velocity {
+        if (pullOffset <= 0f) {
+          pullingPlayer = false
+          return Velocity.Zero
+        }
+        val shouldMinimize = pullOffset >= dismissThreshold
+        pullingPlayer = false
+        pullOffset = 0f
+        if (shouldMinimize) latestMinimize()
+        return Velocity(0f, available.y) // The pull is dismissed instead of scrolling/flinging.
+      }
+
+      override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        pullingPlayer = false
+        pullOffset = 0f
+        return Velocity.Zero
+      }
+    }
+  }
+  val animatedPullOffset by animateFloatAsState(
+    targetValue = pullOffset,
+    animationSpec = if (pullingPlayer) snap() else tween(180),
+    label = "music_pull_to_minimize",
+  )
+
   BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
+      .graphicsLayer { translationY = animatedPullOffset }
+      .nestedScroll(playerPull)
       .background(
         Brush.verticalGradient(
           0f to bgTop,
@@ -408,7 +459,7 @@ fun MusicNowPlayingOverlay(
         .fillMaxSize()
         .statusBarsPadding()
         .navigationBarsPadding()
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(playerScrollState)
         .padding(horizontal = 22.dp, vertical = 14.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween,
