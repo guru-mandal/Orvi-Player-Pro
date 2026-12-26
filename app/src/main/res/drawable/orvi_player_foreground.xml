@@ -1,36 +1,46 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Subtle inner halo circle -->
+    <!-- Subtle inner frosted glass squircle fill -->
     <path
-        android:fillColor="#162340"
-        android:pathData="M54,24 A30,30 0,1 1,54 84 A30,30 0,1 1,54 24 Z" />
-    <!-- Primary cyan orbit arc -->
+        android:pathData="M39,25 H69 Q83,25 83,39 V69 Q83,83 69,83 H39 Q25,83 25,69 V39 Q25,25 39,25 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="25"
+                android:startY="25"
+                android:endX="83"
+                android:endY="83">
+                <item android:offset="0" android:color="#3338BDF8" />
+                <item android:offset="0.5" android:color="#2E6366F1" />
+                <item android:offset="1" android:color="#33EC4899" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Aurora refractive border stroke -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#38BDF8"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:pathData="M54,26 A28,28 0,1 1,30 68" />
-    <!-- Secondary indigo accent arc -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#818CF8"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:pathData="M28,44 A28,28 0,0 1,46 27" />
-    <!-- Play glyph -->
+        android:strokeWidth="2.8"
+        android:pathData="M39,25 H69 Q83,25 83,39 V69 Q83,83 69,83 H39 Q25,83 25,69 V39 Q25,25 39,25 Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="25"
+                android:startY="25"
+                android:endX="83"
+                android:endY="83">
+                <item android:offset="0" android:color="#BAE6FD" />
+                <item android:offset="0.4" android:color="#FFFFFF" />
+                <item android:offset="0.75" android:color="#A78BFA" />
+                <item android:offset="1" android:color="#F9A8D4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Crisp rounded play jewel -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M46,38.5 L70,54 L46,69.5 Z" />
-    <!-- Cyan bevel accent on play edge -->
-    <path
-        android:fillColor="#7DD3FC"
-        android:pathData="M46,38.5 L70,54 L46,47 Z" />
-    <!-- Pro gold diamond badge -->
-    <path
-        android:fillColor="#FBBF24"
-        android:pathData="M75,27 L80,32 L75,37 L70,32 Z" />
+        android:pathData="M46,39.8 C46,37.8 48.2,36.6 49.9,37.7 L71.2,51.9 C72.7,52.9 72.7,55.1 71.2,56.1 L49.9,70.3 C48.2,71.4 46,70.2 46,68.2 Z" />
 </vector>
