@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -137,7 +136,6 @@ private enum class MusicLibraryTab(val label: String) {
   Favorites("Favorites"),
   Recent("Recently played"),
   MostPlayed("Most played"),
-  Online("Online"),
 }
 
 private data class AudioGroupItem(
@@ -161,7 +159,6 @@ object AudioListScreen : Screen {
     val audioPreferences = koinInject<AudioPreferences>()
     val favorites by audioPreferences.favoriteTracks.collectPrefAsState()
     val history by MusicLibraryStore.stats.collectAsState()
-    val onlineLinks by MusicLibraryStore.streams.collectAsState()
     val activeMusic by MusicPlaybackSession.state.collectAsState()
     var savedQueue by remember { mutableStateOf(MusicQueueStore.last(context)) }
     LaunchedEffect(Unit) { MusicLibraryStore.initialize(context) }
@@ -293,33 +290,6 @@ object AudioListScreen : Screen {
         AudioGroupItem(folder, "${group.size} tracks", group)
       }.filter { it.key.contains(searchQuery.trim(), ignoreCase = true) }.sortedBy { it.key.lowercase(Locale.US) }
     }
-    var showOnlineDialog by remember { mutableStateOf(false) }
-    if (showOnlineDialog) {
-      var url by remember { mutableStateOf("") }
-      var name by remember { mutableStateOf("") }
-      val parsed = remember(url) { runCatching { Uri.parse(url.trim()) }.getOrNull() }
-      val valid = parsed?.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && !parsed?.host.isNullOrBlank()
-      AlertDialog(
-        onDismissRequest = { showOnlineDialog = false },
-        title = { Text("Add online audio stream") },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
-            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Direct audio URL") }, singleLine = true)
-            Text("Use a stream URL you are authorized to play.", style = MaterialTheme.typography.bodySmall)
-          }
-        },
-        confirmButton = {
-          TextButton(enabled = valid, onClick = {
-            MusicLibraryStore.addStream(context, name.trim().ifBlank { parsed?.host ?: "Online audio" }, url.trim())
-            showOnlineDialog = false
-            selectedTab = MusicLibraryTab.Online
-          }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = { showOnlineDialog = false }) { Text("Cancel") } },
-      )
-    }
-
     Scaffold(
       topBar = {
         TopAppBar(
@@ -342,9 +312,6 @@ object AudioListScreen : Screen {
             }
           },
           actions = {
-            IconButton(onClick = { showOnlineDialog = true }) {
-              Icon(Icons.Filled.Link, contentDescription = "Add online audio")
-            }
             if (hasPermission) {
               IconButton(
                 onClick = {
@@ -382,31 +349,7 @@ object AudioListScreen : Screen {
             }, text = { Text(tab.label, maxLines = 1) })
           }
         }
-        if (selectedTab == MusicLibraryTab.Online) {
-          val visible = onlineLinks.filter { it.title.contains(searchQuery, true) || it.url.contains(searchQuery, true) }
-          LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, bottomPadding + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-              Button(onClick = { showOnlineDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Add direct audio stream") }
-            }
-            if (visible.isEmpty()) item {
-              Text("Save your own online audio links here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            itemsIndexed(visible, key = { _, item -> item.url }) { idx, item ->
-              Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Row(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                  IconButton(onClick = {
-                    MusicQueueStore.open(context, visible.map { Uri.parse(it.url) }, idx, item.title, titles = visible.associate { it.url to it.title })
-                  }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play") }
-                  Text(item.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  IconButton(onClick = { MusicLibraryStore.removeStream(context, item.url) }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Remove stream")
-                  }
-                }
-              }
-            }
-          }
-        } else if (!hasPermission) {
+        if (!hasPermission) {
           Column(
             modifier = Modifier
               .fillMaxSize()

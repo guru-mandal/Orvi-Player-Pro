@@ -26,14 +26,14 @@
 - **Picture-in-Picture (PiP)** and background playback
 
 ### Music & Audio Player
-- **Music Library Tabs (`Songs`, `Artists`, `Albums`, `Folders`, `Favorites`, `Recently played`, `Most played`, `Online`)** with real **album cover thumbnails**, Search, Sort (`Recent` / `Name` / `Duration`), Play All, Shuffle, Share & **Add to Playlist**
+- **Music Library Tabs (`Songs`, `Artists`, `Albums`, `Folders`, `Favorites`, `Recently played`, `Most played`)** with real **album cover thumbnails**, Search, Sort (`Recent` / `Name` / `Duration`), Play All, Shuffle, Share & **Add to Playlist**
 - **Fullscreen Now Playing UI** with **seamless full-bleed album art** and **dynamic album-driven theme** that smoothly transitions colors with each track
 - **Smooth Volume Fade-In** on Play, Next & Previous (1.4s ease-out ramp, toggleable in Audio Settings)
 - **Gapless Audio Playback** (`Off` / `Auto (weak)` / `Always on`) via native MPV `gapless-audio`
 - **Read-only Auto-Cycling Badge** — alternates every 5s between live audio quality (`OPUS • 151 kbps • 48 kHz • Stereo`) and connected output device name (Bluetooth / USB / HDMI)
 - **Upgraded Playing Queue** — drag to reorder, remove items, clear upcoming, save as playlist, and restore the last full queue (no 200-track Binder limit)
 - **In-app mini-player** with artwork, previous/play/pause/next, reopen and close; music continues while browsing
-- **Online audio links** — save and play authorized direct HTTP(S) audio streams (not a hosted music catalog)
+- **Device music only** — library and saved music queues use local audio files; network streaming remains in its separate Network tab.
 - **10-Band Custom Audio Equalizer + Preamp** and 6 presets (`Flat`, `Bass Boost`, `Vocal Boost`, `Cinema`, `Music`, `Treble Boost`)
 - **Slowed + Reverb** (`Off`, `Slowed`, `Nightcore`, live Speed/Reverb/Bass sliders & pitch lock)
 - **Sleep Timer** with quick presets, **smooth volume fade-out**, and **End of video/track** auto-pause

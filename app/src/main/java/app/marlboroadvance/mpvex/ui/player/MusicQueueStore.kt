@@ -18,7 +18,7 @@ internal object MusicQueueStore {
 
   @Synchronized
   fun save(context: Context, uris: List<Uri>, index: Int, title: String, titles: Map<String, String> = emptyMap(), token: String = UUID.randomUUID().toString()): Snapshot? {
-    if (index !in uris.indices) return null
+    if (index !in uris.indices || uris.any { !MusicLibraryStore.isDeviceSource(it) }) return null
     val snapshot = Snapshot(token, uris.toList(), index, title, titles.toMap())
     val json = JSONObject().put("token", token).put("index", index).put("title", title)
       .put("uris", JSONArray(uris.map { it.toString() })).put("titles", JSONObject(titles))
@@ -33,7 +33,7 @@ internal object MusicQueueStore {
     val arr = json.getJSONArray("uris")
     val uris = List(arr.length()) { Uri.parse(arr.getString(it)) }
     val index = json.getInt("index")
-    if (index !in uris.indices) return null
+    if (index !in uris.indices || uris.any { !MusicLibraryStore.isDeviceSource(it) }) return null
     val storedTitles = json.optJSONObject("titles") ?: JSONObject()
     val titles = storedTitles.keys().asSequence().associateWith { storedTitles.optString(it) }
     Snapshot(json.getString("token"), uris, index, json.optString("title"), titles)
