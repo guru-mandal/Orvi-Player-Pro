@@ -432,7 +432,7 @@ fun MusicNowPlayingOverlay(
       // Music status HUD, using the system clock and real battery reading.
       Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Surface(
@@ -452,40 +452,59 @@ fun MusicNowPlayingOverlay(
           }
         }
 
-        Surface(
-          modifier = Modifier
-            .clip(CircleShape)
-            .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = { showQueueSheet = true }),
-          shape = CircleShape,
-          color = Color.Black.copy(alpha = 0.30f),
-          border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          Box(
+            modifier = Modifier.height(42.dp),
+            contentAlignment = Alignment.Center,
           ) {
-            Text(
-              text = "NOW PLAYING",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.Bold,
-              letterSpacing = 1.1.sp,
-              color = Color.White.copy(alpha = 0.90f),
-            )
-            viewModel.getPlaylistInfo()?.let { queuePos ->
-              Text(
-                text = "•",
-                color = Color.White.copy(alpha = 0.45f),
-                style = MaterialTheme.typography.labelSmall,
-              )
-              Text(
-                text = queuePos,
-                color = accentColor,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelSmall,
-              )
+            Surface(
+              modifier = Modifier
+                .clip(CircleShape)
+                .clickable(enabled = viewModel.hasPlaylistSupport(), onClick = { showQueueSheet = true }),
+              shape = CircleShape,
+              color = Color.Black.copy(alpha = 0.30f),
+              border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Text(
+                  text = "NOW PLAYING",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 1.1.sp,
+                  color = Color.White.copy(alpha = 0.90f),
+                )
+                viewModel.getPlaylistInfo()?.let { queuePos ->
+                  Text(
+                    text = "•",
+                    color = Color.White.copy(alpha = 0.45f),
+                    style = MaterialTheme.typography.labelSmall,
+                  )
+                  Text(
+                    text = queuePos,
+                    color = accentColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelSmall,
+                  )
+                }
+              }
             }
+          }
+          if (hudTime.isNotBlank() || hudBattery != null) {
+            Text(
+              text = listOfNotNull(hudTime.takeIf { it.isNotBlank() }, hudBattery?.let { "Battery $it%" }).joinToString("  ·  "),
+              color = Color.White.copy(alpha = 0.82f),
+              fontSize = 11.sp,
+              maxLines = 1,
+              modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.40f)).padding(horizontal = 9.dp, vertical = 4.dp),
+            )
           }
         }
 
@@ -526,19 +545,6 @@ fun MusicNowPlayingOverlay(
             }
           }
         }
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = listOfNotNull(hudTime.takeIf { it.isNotBlank() }, hudBattery?.let { "Battery $it%" }).joinToString("  ·  "),
-          color = Color.White.copy(alpha = 0.82f),
-          fontSize = 11.sp,
-          modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.40f)).padding(horizontal = 9.dp, vertical = 4.dp),
-        )
       }
 
       // Fit the entire cover into its natural aspect ratio and feather just its edges
