@@ -1,16 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Aurora Glass rounded squircle frame -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="4"
-        android:pathData="M39,25 H69 Q83,25 83,39 V69 Q83,83 69,83 H39 Q25,83 25,69 V39 Q25,25 39,25 Z" />
-    <!-- Crisp rounded play triangle -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M46,39.8 C46,37.8 48.2,36.6 49.9,37.7 L71.2,51.9 C72.7,52.9 72.7,55.1 71.2,56.1 L49.9,70.3 C48.2,71.4 46,70.2 46,68.2 Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.82" android:scaleY="0.82">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M31,25 Q31,17 38,21 L74,42 Q83,47 83,54 Q83,61 74,66 L38,87 Q31,91 31,83 L31,68 L43,75 L70,59 Q78,54 70,49 L43,33 L31,40 Z"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M32,51 Q32,48 35,48 Q38,48 38,51 L38,59 Q38,62 35,62 Q32,62 32,59 Z M41,46 Q41,43 44,43 Q47,43 47,46 L47,62 Q47,65 44,65 Q41,65 41,62 Z M50,40 Q50,37 53,37 Q56,37 56,40 L56,65 Q56,68 53,68 Q50,68 50,65 Z"/>
+    </group>
 </vector>

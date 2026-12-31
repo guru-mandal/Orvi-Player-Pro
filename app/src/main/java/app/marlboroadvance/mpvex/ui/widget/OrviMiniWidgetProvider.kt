@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import app.marlboroadvance.mpvex.MainActivity
+import app.marlboroadvance.mpvex.ui.player.MusicPlaybackSession
 import app.marlboroadvance.mpvex.R
 import `is`.xyz.mpv.MPVLib
 
@@ -27,6 +28,7 @@ class OrviMiniWidgetProvider : AppWidgetProvider() {
     super.onReceive(context, intent)
     when (intent.action) {
       ACTION_PLAY_PAUSE -> {
+        if (MusicPlaybackSession.state.value != null) { MusicPlaybackSession.toggle(); return }
         runCatching {
           val paused = MPVLib.getPropertyBoolean("pause") == true
           MPVLib.setPropertyBoolean("pause", !paused)
@@ -36,15 +38,17 @@ class OrviMiniWidgetProvider : AppWidgetProvider() {
         }
       }
       ACTION_NEXT -> {
+        if (MusicPlaybackSession.next()) return
         runCatching {
-          MPVLib.command("seek", "10", "relative")
+          MPVLib.command("seek", "5", "relative")
         }.onFailure {
           openApp(context)
         }
       }
       ACTION_PREV -> {
+        if (MusicPlaybackSession.previous()) return
         runCatching {
-          MPVLib.command("seek", "-10", "relative")
+          MPVLib.command("seek", "-5", "relative")
         }.onFailure {
           openApp(context)
         }

@@ -624,6 +624,17 @@ private fun PlaylistVideoListContent(
       }
 
       val iptvContext = LocalContext.current
+      val guide by app.marlboroadvance.mpvex.utils.media.EpgStore.programmes.collectAsState()
+      var guideNow by remember { mutableStateOf(System.currentTimeMillis()) }
+      LaunchedEffect(isM3uPlaylist) {
+        if (isM3uPlaylist) {
+          app.marlboroadvance.mpvex.utils.media.EpgStore.initialize(iptvContext)
+          while (true) { kotlinx.coroutines.delay(60_000); guideNow = System.currentTimeMillis() }
+        }
+      }
+      val guideByChannel = remember(guide, guideNow) {
+        guide.filter { guideNow >= it.startEpochMs && guideNow < it.stopEpochMs }.associateBy { it.channelId.lowercase(java.util.Locale.ROOT) }
+      }
       val advancedPreferences = koinInject<app.marlboroadvance.mpvex.preferences.AdvancedPreferences>()
       val favoriteChannels by advancedPreferences.favoriteIptvChannels.collectAsState()
       val iptvMetaMap = remember(videoItems, isM3uPlaylist) {
@@ -704,6 +715,7 @@ private fun PlaylistVideoListContent(
                       isRecentlyPlayed = item.playlistItem.id == mostRecentlyPlayedItem?.playlistItem?.id,
                       logoUrl = meta?.tvgLogo,
                       groupTitle = meta?.groupTitle,
+                      programmeTitle = guideByChannel[(meta?.tvgId ?: item.video.displayName).lowercase(java.util.Locale.ROOT)]?.title,
                       isFavorite = isFav,
                       onToggleFavorite = {
                         val updated = favoriteChannels.toMutableSet()

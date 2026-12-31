@@ -257,6 +257,9 @@ class MPVView(
   private fun setupAudioOptions() {
     // Disable MPV's automatic audio selection
     // App will handle track selection manually via TrackSelector to respect user choices
+    // Cover art is rendered by the music UI. Do not run a video output for audio-only artwork.
+    // This also avoids reconfiguring that output when the Android surface disappears on minimize.
+    MPVLib.setOptionString("audio-display", "no")
     MPVLib.setOptionString("alang", "")
     MPVLib.setOptionString("audio-delay", (audioPreferences.defaultAudioDelay.get() / 1000.0).toString())
     MPVLib.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())

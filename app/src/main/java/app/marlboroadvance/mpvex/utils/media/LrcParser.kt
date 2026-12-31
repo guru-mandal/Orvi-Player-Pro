@@ -1,6 +1,9 @@
 package app.marlboroadvance.mpvex.utils.media
 
 import java.io.File
+import android.content.Context
+import android.net.Uri
+import android.provider.MediaStore
 
 data class LrcLine(
   val timestampSec: Float,
@@ -50,6 +53,21 @@ object LrcParser {
       }
     }
     return lines.sortedBy { it.timestampSec }
+  }
+
+  fun loadForMedia(context: Context, source: String?, fallbackPath: String? = null): List<LrcLine> {
+    val direct = loadForMedia(fallbackPath)
+    if (direct.isNotEmpty()) return direct
+    if (source.isNullOrBlank()) return emptyList()
+    if (!source.startsWith("content://")) return loadForMedia(source)
+    // MediaStore's original path resolves sidecar LRC files for content URIs.
+    val path = runCatching {
+      context.contentResolver.query(Uri.parse(source), arrayOf(MediaStore.MediaColumns.DATA),
+        null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+      }
+    }.getOrNull()
+    return loadForMedia(path)
   }
 
   fun loadForMedia(mediaPath: String?): List<LrcLine> {

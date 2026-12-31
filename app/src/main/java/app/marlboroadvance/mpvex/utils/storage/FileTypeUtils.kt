@@ -17,7 +17,8 @@ object FileTypeUtils {
 
   val AUDIO_EXTENSIONS: Set<String> = setOf(
     "mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma",
-    "alac", "ape", "dsf", "dff", "aiff", "mka"
+    "alac", "ape", "dsf", "dff", "aiff", "mka", "aif", "aifc", "oga", "m4b",
+    "amr", "ac3", "eac3", "mp2", "caf", "au", "mid", "midi"
   )
 
   val SUBTITLE_EXTENSIONS: List<String> = listOf(
@@ -78,6 +79,16 @@ object FileTypeUtils {
       "dsf", "dff" -> "audio/dsd"
       "aiff" -> "audio/aiff"
       "mka" -> "audio/x-matroska"
+      "aif", "aifc" -> "audio/aiff"
+      "oga" -> "audio/ogg"
+      "m4b" -> "audio/mp4"
+      "amr" -> "audio/amr"
+      "ac3" -> "audio/ac3"
+      "eac3" -> "audio/eac3"
+      "mp2" -> "audio/mpeg"
+      "caf" -> "audio/x-caf"
+      "au" -> "audio/basic"
+      "mid", "midi" -> "audio/midi"
       else -> null
     }
 

@@ -91,6 +91,13 @@ interface PlaylistDao {
   suspend fun updateItemPosition(itemId: Int, newPosition: Int)
 
   @Transaction
+  suspend fun insertPlaylistWithItems(playlist: PlaylistEntity, items: List<PlaylistItemEntity>): Long {
+    val id = insertPlaylist(playlist)
+    insertPlaylistItems(items.map { it.copy(playlistId = id.toInt()) })
+    return id
+  }
+
+  @Transaction
   suspend fun reorderPlaylistItems(playlistId: Int, newOrder: List<Int>) {
     newOrder.forEachIndexed { index, itemId ->
       updateItemPosition(itemId, index)

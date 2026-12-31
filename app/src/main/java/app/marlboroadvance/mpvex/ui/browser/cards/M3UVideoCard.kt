@@ -69,6 +69,7 @@ fun M3UVideoCard(
   groupTitle: String? = null,
   isFavorite: Boolean = false,
   onToggleFavorite: (() -> Unit)? = null,
+  programmeTitle: String? = null,
 ) {
   val appearancePreferences = koinInject<AppearancePreferences>()
   val unlimitedNameLines by appearancePreferences.unlimitedNameLines.collectAsState()
@@ -179,6 +180,7 @@ fun M3UVideoCard(
             )
           }
         }
+        programmeTitle?.let { Text("Now: $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
           url,

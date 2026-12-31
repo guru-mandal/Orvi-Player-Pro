@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.toArgb
@@ -42,6 +43,7 @@ import app.marlboroadvance.mpvex.ui.browser.MainScreen
 import app.marlboroadvance.mpvex.ui.theme.DarkMode
 import app.marlboroadvance.mpvex.ui.theme.MpvexTheme
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
+import app.marlboroadvance.mpvex.ui.utils.GuardedNavigationStack
 import app.marlboroadvance.mpvex.utils.permission.PermissionUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -172,6 +174,7 @@ class MainActivity : ComponentActivity() {
 
     @Suppress("UNCHECKED_CAST")
     val typedBackstack = backstack as NavBackStack<Screen>
+    val guardedBackstack = remember(typedBackstack) { GuardedNavigationStack(typedBackstack) }
 
     val context = LocalContext.current
     val currentVersion = BuildConfig.VERSION_NAME.replace("-dev", "")
@@ -188,11 +191,11 @@ class MainActivity : ComponentActivity() {
 
     // Provide both LocalBackStack and the LazyList/Grid states to all screens
     CompositionLocalProvider(
-      LocalBackStack provides typedBackstack
+      LocalBackStack provides guardedBackstack
     ) {
       NavDisplay(
         backStack = typedBackstack,
-        onBack = { typedBackstack.removeLastOrNull() },
+        onBack = { guardedBackstack.removeLastOrNull() },
         entryProvider = { route -> NavEntry(route) { route.Content() } },
         popTransitionSpec = {
           (

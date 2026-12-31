@@ -15,10 +15,11 @@ internal object PlaybackPolicy {
     source?.substringBefore(':', "")?.lowercase(Locale.ROOT)?.let { it in networkSchemes } == true
 
   fun isMusic(launchSource: String?, mimeType: String?, source: String?, title: String?): Boolean =
-    launchSource == "audio_library" ||
+    launchSource?.lowercase(Locale.ROOT) in setOf("audio_library", "music", "audio") ||
       mimeType?.startsWith("audio/", ignoreCase = true) == true ||
+      source?.contains("/audio/media/", ignoreCase = true) == true ||
       listOfNotNull(source, title).any { name ->
-        val extension = name.substringBefore('?').substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val extension = name.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase(Locale.ROOT)
         FileTypeUtils.isAudioExtension(extension)
       }
 

@@ -73,13 +73,14 @@ fun ContinueWatchingHeroCard(
 
   LaunchedEffect(refreshKey) {
     val loaded = withContext(Dispatchers.IO) {
-      val entity = RecentlyPlayedOps.getLastPlayedVideoEntity() ?: return@withContext null
+      val entity = RecentlyPlayedOps.getLastPlayedVideoEntity(context) ?: return@withContext null
       val isLocal = !entity.filePath.contains("://") || entity.filePath.startsWith("file://")
       if (isLocal) {
         val cleanPath = entity.filePath.removePrefix("file://")
         if (!File(cleanPath).exists()) return@withContext null
       }
-      if (RecentlyPlayedOps.isAudioEntry(entity.filePath, entity.fileName, entity.launchSource)) {
+      val mime = runCatching { context.contentResolver.getType(Uri.parse(entity.filePath)) }.getOrNull()
+      if (mime?.startsWith("audio/", ignoreCase = true) == true || !RecentlyPlayedOps.isVideoEntry(entity)) {
         return@withContext null
       }
 

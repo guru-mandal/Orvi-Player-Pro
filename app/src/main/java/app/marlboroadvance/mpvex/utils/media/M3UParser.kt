@@ -19,6 +19,7 @@ data class M3UPlaylistItem(
   val duration: Int = -1, // Duration in seconds, -1 if unknown
   val tvgLogo: String? = null, // Logo URL if present in EXTINF
   val groupTitle: String? = null, // Group title for categorization
+  val tvgId: String? = null, // XMLTV channel ID
 )
 
 /**
@@ -134,6 +135,7 @@ object M3UParser {
       var currentDuration: Int = -1
       var currentTvgLogo: String? = null
       var currentGroupTitle: String? = null
+      var currentTvgId: String? = null
       
       val baseUrl = sourceUrl?.let { extractBaseUrl(it) }
       
@@ -160,6 +162,7 @@ object M3UParser {
               val attributesPart = parts[0]
               currentTvgLogo = extractAttribute(attributesPart, "tvg-logo")
               currentGroupTitle = extractAttribute(attributesPart, "group-title")
+              currentTvgId = extractAttribute(attributesPart, "tvg-id")
             }
           }
           
@@ -191,7 +194,8 @@ object M3UParser {
                 title = title,
                 duration = currentDuration,
                 tvgLogo = currentTvgLogo,
-                groupTitle = currentGroupTitle
+                groupTitle = currentGroupTitle,
+                tvgId = currentTvgId,
               )
             )
             
@@ -200,6 +204,7 @@ object M3UParser {
             currentDuration = -1
             currentTvgLogo = null
             currentGroupTitle = null
+            currentTvgId = null
           }
         }
       }

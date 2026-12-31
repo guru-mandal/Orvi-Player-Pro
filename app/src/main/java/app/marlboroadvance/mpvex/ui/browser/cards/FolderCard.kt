@@ -247,8 +247,8 @@ fun FolderCard(
                   .align(Alignment.TopEnd)
                   .padding(4.dp)
                   .clip(RoundedCornerShape(8.dp))
-                  .background(Color(0xFF1F1606).copy(alpha = 0.92f))
-                  .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                  .background(Color(0xFFD32F2F))
+                  .border(1.dp, Color(0xFFFF8A80).copy(alpha = 0.8f), RoundedCornerShape(8.dp))
                   .padding(horizontal = 5.dp, vertical = 1.dp),
             ) {
               Text(
@@ -256,7 +256,7 @@ fun FolderCard(
                 style = MaterialTheme.typography.labelSmall.copy(
                   fontWeight = FontWeight.Bold,
                 ),
-                color = Color(0xFFFCD34D),
+                color = Color.White,
               )
             }
           }

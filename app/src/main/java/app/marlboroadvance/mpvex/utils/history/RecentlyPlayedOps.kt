@@ -1,6 +1,7 @@
 package app.marlboroadvance.mpvex.utils.history
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.net.Uri
 import app.marlboroadvance.mpvex.database.entities.RecentlyPlayedEntity
 import app.marlboroadvance.mpvex.domain.recentlyplayed.repository.RecentlyPlayedRepository
@@ -106,18 +107,33 @@ object RecentlyPlayedOps {
     if (filePath.contains("/audio/media/", ignoreCase = true)) return true
     val cleanPath = filePath.substringBefore('?').substringBefore('#')
     val pathExt = cleanPath.substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT)
-    val nameExt = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val nameExt = fileName.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase(Locale.ROOT)
     return FileTypeUtils.isAudioExtension(pathExt) || FileTypeUtils.isAudioExtension(nameExt)
+  }
+
+  // Unknown legacy entries with no video metadata are not eligible for Continue Watching.
+  internal fun isVideoEntry(entity: RecentlyPlayedEntity): Boolean {
+    if (isAudioEntry(entity.filePath, entity.fileName, entity.launchSource)) return false
+    val names = listOfNotNull(entity.filePath, entity.fileName, entity.videoTitle)
+    if (names.any { isAudioEntry(it, it, null) }) return false
+    return entity.width > 0 && entity.height > 0 || names.any { name ->
+      val extension = name.substringBefore('?').substringBefore('#').substringAfterLast('.', "")
+      FileTypeUtils.isVideoExtension(extension)
+    } || entity.filePath.contains("/video/media/", ignoreCase = true)
   }
 
   suspend fun getLastPlayedEntity(): RecentlyPlayedEntity? = getLastPlayedVideoEntity()
 
-  suspend fun getLastPlayedVideoEntity(): RecentlyPlayedEntity? {
+  suspend fun getLastPlayedVideoEntity(context: Context? = null): RecentlyPlayedEntity? {
     return withContext(Dispatchers.IO) {
       val recent = kotlin.runCatching { repository.getRecentlyPlayed(limit = 50) }.getOrDefault(emptyList())
       for (entity in recent) {
-        if (isAudioEntry(entity.filePath, entity.fileName, entity.launchSource)) continue
+        if (!isVideoEntry(entity)) continue
         val path = entity.filePath
+        if (context != null && path.startsWith("content://", ignoreCase = true)) {
+          val mime = runCatching { context.contentResolver.getType(Uri.parse(path)) }.getOrNull()
+          if (mime?.startsWith("audio/", ignoreCase = true) == true) continue
+        }
         if (isNonFileUri(path)) {
           return@withContext entity
         }
@@ -144,7 +160,7 @@ object RecentlyPlayedOps {
     repository
       .observeLastPlayedForHighlight()
       .mapLatest { entity ->
-        if (entity != null && !isAudioEntry(entity.filePath, entity.fileName, entity.launchSource) && fileExists(entity.filePath)) {
+        if (entity != null && isVideoEntry(entity) && fileExists(entity.filePath)) {
           entity.filePath
         } else {
           getLastPlayedVideoEntity()?.filePath

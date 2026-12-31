@@ -3,6 +3,7 @@ package app.marlboroadvance.mpvex.utils.media
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import app.marlboroadvance.mpvex.BuildConfig
@@ -36,6 +37,17 @@ import java.io.File
  * bypassing MediaUtils.
  */
 object MediaUtils {
+  private var lastPlayerLaunchAt: Long? = null
+
+  // Prevent duplicate activity launches caused by repeated taps during navigation.
+  @Synchronized
+  fun launchPlayer(context: Context, intent: Intent) {
+    val now = SystemClock.elapsedRealtime()
+    if (lastPlayerLaunchAt?.let { now - it < 300L } == true) return
+    lastPlayerLaunchAt = now
+    context.startActivity(intent)
+  }
+
   /**
    * Play video content from any source.
    *
@@ -66,7 +78,7 @@ object MediaUtils {
             intent.putExtra("title", source.displayName)
           }
           
-          context.startActivity(intent)
+          launchPlayer(context, intent)
           return
         }
 
@@ -87,7 +99,7 @@ object MediaUtils {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             intent.putExtra("file_path", file.absolutePath)
             launchSource?.let { intent.putExtra("launch_source", it) }
-            context.startActivity(intent)
+            launchPlayer(context, intent)
             return
           } else {
             // It's likely a network URI - parse normally
@@ -108,7 +120,7 @@ object MediaUtils {
     intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     launchSource?.let { intent.putExtra("launch_source", it) }
-    context.startActivity(intent)
+    launchPlayer(context, intent)
   }
 
   /**

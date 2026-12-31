@@ -6,6 +6,7 @@ import org.json.JSONObject
 data class IptvChannelMeta(
   val groupTitle: String? = null,
   val tvgLogo: String? = null,
+  val tvgId: String? = null,
 )
 
 /**
@@ -20,10 +21,11 @@ object IptvMetadataStore {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     val root = runCatching { JSONObject(prefs.getString(KEY_MAP, "{}") ?: "{}") }.getOrDefault(JSONObject())
     items.forEach { item ->
-      if (!item.groupTitle.isNullOrBlank() || !item.tvgLogo.isNullOrBlank()) {
+      if (!item.groupTitle.isNullOrBlank() || !item.tvgLogo.isNullOrBlank() || !item.tvgId.isNullOrBlank()) {
         val obj = JSONObject().apply {
           if (!item.groupTitle.isNullOrBlank()) put("g", item.groupTitle)
           if (!item.tvgLogo.isNullOrBlank()) put("l", item.tvgLogo)
+          if (!item.tvgId.isNullOrBlank()) put("id", item.tvgId)
         }
         root.put(item.url, obj)
       }
@@ -42,6 +44,7 @@ object IptvMetadataStore {
       map[key] = IptvChannelMeta(
         groupTitle = obj.optString("g").takeIf { it.isNotBlank() },
         tvgLogo = obj.optString("l").takeIf { it.isNotBlank() },
+        tvgId = obj.optString("id").takeIf { it.isNotBlank() },
       )
     }
     return map
