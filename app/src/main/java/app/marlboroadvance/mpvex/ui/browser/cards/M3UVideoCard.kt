@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,14 +45,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
+import app.marlboroadvance.mpvex.utils.media.EpgProgramme
 import androidx.compose.foundation.combinedClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private val channelLogoCache = LruCache<String, Bitmap>(4 * 1024 * 1024)
+private val channelLogoCache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
+  override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+}
 
 /**
  * Card for displaying M3U/M3U8/IPTV playlist items (streaming URLs).
@@ -70,6 +77,8 @@ fun M3UVideoCard(
   isFavorite: Boolean = false,
   onToggleFavorite: (() -> Unit)? = null,
   programmeTitle: String? = null,
+  nextProgramme: EpgProgramme? = null,
+  nowProgress: Float? = null,
 ) {
   val appearancePreferences = koinInject<AppearancePreferences>()
   val unlimitedNameLines by appearancePreferences.unlimitedNameLines.collectAsState()
@@ -180,7 +189,38 @@ fun M3UVideoCard(
             )
           }
         }
-        programmeTitle?.let { Text("Now: $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (!programmeTitle.isNullOrBlank()) {
+          Text(
+            text = "Now: $programmeTitle",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          if (nowProgress != null) {
+            LinearProgressIndicator(
+              progress = { nowProgress.coerceIn(0f, 1f) },
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp)),
+              color = MaterialTheme.colorScheme.primary,
+              trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+          }
+        }
+        if (nextProgramme != null) {
+          val nextTime = remember(nextProgramme.startEpochMs) {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nextProgramme.startEpochMs))
+          }
+          Text(
+            text = "Next ($nextTime): ${nextProgramme.title}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
           url,
