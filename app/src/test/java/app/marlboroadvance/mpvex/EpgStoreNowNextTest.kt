@@ -10,10 +10,10 @@ import org.junit.Test
 
 class EpgStoreNowNextTest {
   private val sample = listOf(
-    EpgProgramme("DD.News", "Morning Bulletin", "Headlines", 1_000L, 2_000L),
-    EpgProgramme("dd.news", "Late News", "Wrap up", 3_000L, 4_000L),
-    EpgProgramme("dd.news", "Live Debate", "Panel", 2_000L, 3_000L),
-    EpgProgramme("StarSports", "Cricket Live", "IND vs AUS", 1_500L, 3_500L),
+    EpgProgramme("DD.News", "Morning Bulletin", 1_000L, 2_000L),
+    EpgProgramme("dd.news", "Late News", 3_000L, 4_000L),
+    EpgProgramme("dd.news", "Live Debate", 2_000L, 3_000L),
+    EpgProgramme("StarSports", "Cricket Live", 1_500L, 3_500L),
   )
 
   @Test
