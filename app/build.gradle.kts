@@ -23,8 +23,8 @@ android {
     applicationId = "app.orvi.player.pro"
     minSdk = 26
     targetSdk = 36
-    versionCode = 332
-    versionName = "3.3.2"
+    versionCode = 340
+    versionName = "3.4.0"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -239,16 +239,16 @@ dependencies {
 /* ---------------- Git helpers ---------------- */
 
 fun getCommitCount(): String =
-  runCommand("git rev-list --count HEAD") ?: "0"
+  runCommand("git rev-list --count HEAD")?.takeIf { it.all(Char::isDigit) } ?: "0"
 
 fun getCommitSha(): String =
-  runCommand("git rev-parse --short HEAD") ?: "unknown"
+  runCommand("git rev-parse --short HEAD")?.takeIf { it.isNotBlank() } ?: "unknown"
 
 fun runCommand(command: String): String? =
   try {
     val parts = command.split(' ')
     val process = ProcessBuilder(parts)
-      .redirectErrorStream(true)
+      .directory(rootDir)
       .start()
 
     val output = process.inputStream
@@ -256,8 +256,7 @@ fun runCommand(command: String): String? =
       .readText()
       .trim()
 
-    process.waitFor()
-    output.ifEmpty { null }
+    if (process.waitFor() == 0) output.ifEmpty { null } else null
   } catch (e: Exception) {
     null
   }
