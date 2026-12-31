@@ -629,11 +629,12 @@ private fun PlaylistVideoListContent(
       LaunchedEffect(isM3uPlaylist) {
         if (isM3uPlaylist) {
           app.marlboroadvance.mpvex.utils.media.EpgStore.initialize(iptvContext)
+          app.marlboroadvance.mpvex.utils.media.EpgStore.refreshIfStale(iptvContext)
           while (true) { kotlinx.coroutines.delay(60_000); guideNow = System.currentTimeMillis() }
         }
       }
       val guideByChannel = remember(guide, guideNow) {
-        guide.filter { guideNow >= it.startEpochMs && guideNow < it.stopEpochMs }.associateBy { it.channelId.lowercase(java.util.Locale.ROOT) }
+        app.marlboroadvance.mpvex.utils.media.EpgStore.indexNowAndNext(guide, guideNow)
       }
       val advancedPreferences = koinInject<app.marlboroadvance.mpvex.preferences.AdvancedPreferences>()
       val favoriteChannels by advancedPreferences.favoriteIptvChannels.collectAsState()
@@ -706,6 +707,7 @@ private fun PlaylistVideoListContent(
                   if (isM3uPlaylist) {
                     val meta = iptvMetaMap[item.video.path]
                     val isFav = item.video.path in favoriteChannels
+                    val epg = guideByChannel[(meta?.tvgId ?: item.video.displayName).trim().lowercase(java.util.Locale.ROOT)]
                     M3UVideoCard(
                       title = item.video.displayName,
                       url = item.video.path,
@@ -715,7 +717,8 @@ private fun PlaylistVideoListContent(
                       isRecentlyPlayed = item.playlistItem.id == mostRecentlyPlayedItem?.playlistItem?.id,
                       logoUrl = meta?.tvgLogo,
                       groupTitle = meta?.groupTitle,
-                      programmeTitle = guideByChannel[(meta?.tvgId ?: item.video.displayName).lowercase(java.util.Locale.ROOT)]?.title,
+                      programmeTitle = epg?.now?.title,
+                      nowProgress = epg?.now?.let { epg.nowProgress },
                       isFavorite = isFav,
                       onToggleFavorite = {
                         val updated = favoriteChannels.toMutableSet()

@@ -2,11 +2,14 @@ package app.marlboroadvance.mpvex.ui.browser
 
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +19,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.History
@@ -347,47 +357,114 @@ object MainScreen : Screen {
 @Composable
 private fun MiniMusicBar(session: MiniMusicState, modifier: Modifier = Modifier) {
   val context = LocalContext.current
+  val density = LocalDensity.current
+  val swipeThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
+  var rawDragX by remember { mutableFloatStateOf(0f) }
+  var dragging by remember { mutableStateOf(false) }
+  val dragOffsetX by animateFloatAsState(
+    targetValue = rawDragX,
+    animationSpec = if (dragging) snap() else tween(durationMillis = 160),
+    label = "mini_music_swipe",
+  )
+  var progress by remember(session.key) { mutableFloatStateOf(MusicPlaybackSession.progressFraction() ?: 0f) }
+  LaunchedEffect(session.key, session.paused) {
+    while (true) {
+      MusicPlaybackSession.progressFraction()?.let { progress = it.coerceIn(0f, 1f) }
+      if (session.paused) break
+      delay(1_000L)
+    }
+  }
   Surface(
-    modifier = modifier.fillMaxWidth(),
+    modifier = modifier
+      .fillMaxWidth()
+      .graphicsLayer { translationX = dragOffsetX }
+      .pointerInput(session.key) {
+        detectHorizontalDragGestures(
+          onDragStart = { dragging = true },
+          onHorizontalDrag = { change, dragAmount ->
+            change.consume()
+            rawDragX = (rawDragX + dragAmount).coerceIn(-swipeThresholdPx * 1.4f, swipeThresholdPx * 1.4f)
+          },
+          onDragEnd = {
+            val delta = rawDragX
+            dragging = false
+            rawDragX = 0f
+            if (delta <= -swipeThresholdPx) {
+              MusicPlaybackSession.next()
+            } else if (delta >= swipeThresholdPx) {
+              MusicPlaybackSession.previous()
+            }
+          },
+          onDragCancel = {
+            dragging = false
+            rawDragX = 0f
+          },
+        )
+      },
     shape = RoundedCornerShape(22.dp),
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
     shadowElevation = 4.dp,
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
       Row(
-        modifier = Modifier.weight(1f).clickable { MusicPlaybackSession.open(context) }.padding(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        if (session.artwork != null) {
-          Image(session.artwork.asImageBitmap(), contentDescription = "Album art", contentScale = ContentScale.Crop,
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
-        } else {
-          Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp))
+        Row(
+          modifier = Modifier.weight(1f).clickable { MusicPlaybackSession.open(context) }.padding(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          if (session.artwork != null) {
+            Image(
+              session.artwork.asImageBitmap(),
+              contentDescription = "Album art",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)),
+            )
+          } else {
+            Icon(
+              Icons.Filled.MusicNote,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+          Text(
+            session.title,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleSmall,
+          )
         }
-        Text(session.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-          style = MaterialTheme.typography.titleSmall)
+        IconButton(onClick = { MusicPlaybackSession.previous() }, modifier = Modifier.size(36.dp)) {
+          Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous song")
+        }
+        IconButton(onClick = { MusicPlaybackSession.toggle() }, modifier = Modifier.size(40.dp)) {
+          Icon(
+            if (session.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+            contentDescription = if (session.paused) "Play" else "Pause",
+          )
+        }
+        IconButton(onClick = { MusicPlaybackSession.next() }, modifier = Modifier.size(36.dp)) {
+          Icon(Icons.Filled.SkipNext, contentDescription = "Next song")
+        }
+        IconButton(onClick = { MusicPlaybackSession.stop() }, modifier = Modifier.size(36.dp)) {
+          Icon(Icons.Filled.Close, contentDescription = "Close music player")
+        }
       }
-      IconButton(onClick = { MusicPlaybackSession.previous() }, modifier = Modifier.size(36.dp)) {
-        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous song")
-      }
-      IconButton(onClick = { MusicPlaybackSession.toggle() }, modifier = Modifier.size(40.dp)) {
-        Icon(
-          if (session.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-          contentDescription = if (session.paused) "Play" else "Pause",
+      if (progress > 0f) {
+        LinearProgressIndicator(
+          progress = { progress },
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .padding(horizontal = 16.dp),
+          color = MaterialTheme.colorScheme.primary,
+          trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
         )
-      }
-      IconButton(onClick = { MusicPlaybackSession.next() }, modifier = Modifier.size(36.dp)) {
-        Icon(Icons.Filled.SkipNext, contentDescription = "Next song")
-      }
-      IconButton(onClick = { MusicPlaybackSession.stop() }, modifier = Modifier.size(36.dp)) {
-        Icon(Icons.Filled.Close, contentDescription = "Close music player")
       }
     }
   }

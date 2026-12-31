@@ -33,7 +33,8 @@ internal object MusicPlaybackSession {
     if (owner?.get() == null) return
     context.startActivity(Intent(context, PlayerActivity::class.java).apply {
       action = "app.marlboroadvance.mpvex.RESUME_PLAYER"
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     })
   }
 
@@ -45,4 +46,5 @@ internal object MusicPlaybackSession {
   fun previous(): Boolean = owner?.get()?.skipMusicFromExternalControl(false) ?: false
   fun toggle() { owner?.get()?.toggleMusicFromMiniPlayer() }
   fun stop() { owner?.get()?.stopMusicFromMiniPlayer() }
+  fun progressFraction(): Float? = owner?.get()?.musicProgressFraction()
 }
