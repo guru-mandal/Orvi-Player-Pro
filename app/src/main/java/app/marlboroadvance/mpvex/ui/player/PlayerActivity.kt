@@ -3049,10 +3049,10 @@ class PlayerActivity :
     if (isFinishing || now - lastMinimizeAt < 400L) return
     lastMinimizeAt = now
     MusicPlaybackSession.publish(this, fileName, viewModel.paused ?: false)
-    // MainActivity and the single-task player use distinct task affinities: reopening
-    // either one does not clear the other or restart native playback.
+    // MainActivity and PlayerActivity share one task (no duplicate Recents card):
+    // REORDER_TO_FRONT moves Home above the playing instance without restarting MPV.
     startActivity(Intent(this, MainActivity::class.java).apply {
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     })
   }
 
@@ -3082,6 +3082,14 @@ class PlayerActivity :
       isUserFinishing = true
       finish()
     }
+  }
+
+  internal fun musicProgressFraction(): Float? {
+    if (!isMusicPlayback || !isReady || isFinishing || player.isExiting) return null
+    val duration = viewModel.duration ?: return null
+    if (duration <= 0) return null
+    val position = (viewModel.pos ?: 0).coerceIn(0, duration)
+    return position.toFloat() / duration.toFloat()
   }
 
   // ==================== PlayerHost ====================
