@@ -45,16 +45,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
-import app.marlboroadvance.mpvex.utils.media.EpgProgramme
 import androidx.compose.foundation.combinedClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val channelLogoCache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
   override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
@@ -77,7 +73,6 @@ fun M3UVideoCard(
   isFavorite: Boolean = false,
   onToggleFavorite: (() -> Unit)? = null,
   programmeTitle: String? = null,
-  nextProgramme: EpgProgramme? = null,
   nowProgress: Float? = null,
 ) {
   val appearancePreferences = koinInject<AppearancePreferences>()
@@ -208,18 +203,6 @@ fun M3UVideoCard(
               trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
           }
-        }
-        if (nextProgramme != null) {
-          val nextTime = remember(nextProgramme.startEpochMs) {
-            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nextProgramme.startEpochMs))
-          }
-          Text(
-            text = "Next ($nextTime): ${nextProgramme.title}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
         }
         Spacer(modifier = Modifier.height(2.dp))
         Text(

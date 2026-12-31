@@ -718,7 +718,6 @@ private fun PlaylistVideoListContent(
                       logoUrl = meta?.tvgLogo,
                       groupTitle = meta?.groupTitle,
                       programmeTitle = epg?.now?.title,
-                      nextProgramme = epg?.next,
                       nowProgress = epg?.now?.let { epg.nowProgress },
                       isFavorite = isFav,
                       onToggleFavorite = {
